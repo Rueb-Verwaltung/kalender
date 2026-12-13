@@ -7,3 +7,4 @@ Kalender mit integrierten Aufgaben (einmalig und wiederkehrend) als PWA. Läuft 
 - **Import:** eine Outlook-Aufgabenliste (.xlsx) oder der eigene Excel-Export. Doppelte Einträge werden übersprungen.
 - **Eigenständiges Modul:** kein gemeinsamer Code mit Real Cash oder Scan-Eingang.
 - **Abhängigkeit:** JSZip (MIT-Lizenz, siehe `lib/`).
+- **Cockpit:** Schreibt täglich beim ersten Öffnen und nach jeder Änderung `Rüb Cockpit/kalender.json` (Überfälliges und die nächsten 14 Tage) für die Tagesansicht der Startseite.

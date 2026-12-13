@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.0";
+const VERSION = "1.1";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -442,7 +442,10 @@ async function start() {
     await laden();
     render();
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
-    monatsExportFaellig().then((ja) => { if (ja) status("Monatliche Sicherung im OneDrive abgelegt"); }).catch((e) => console.warn("Monatsexport", e));
+    monatsExportFaellig().then((ja) => {
+      if (ja) status("Monatliche Sicherung im OneDrive abgelegt");
+      else if (LS.get("cockpitTag") !== heute()) return cockpitSchreiben().then(() => LS.set("cockpitTag", heute()));
+    }).catch((e) => console.warn("Monatsexport", e));
   } catch (e) {
     if (e instanceof NichtAngemeldet) zeigeLogin();
     else zeigeLogin("Fehler: " + (e.message || e));

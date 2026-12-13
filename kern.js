@@ -224,7 +224,29 @@ async function exportSchreiben(archiv = false) {
   }
   await OD.dateiSchreiben(`${CFG.export}/Kalender aktuell.ics`, ics, ICS_TYP);
   await OD.dateiSchreiben(`${CFG.export}/Aufgaben aktuell.xlsx`, xlsx, XLSX_TYP);
+  await cockpitSchreiben().catch((e) => console.warn("Cockpit", e));
   return { ics, xlsx };
+}
+
+/* ---------- Cockpit-Übergabe (Format „rueb-cockpit“ 1, siehe README) ---------- */
+const COCKPIT_TAGE = 14;
+function cockpitDaten(d = S.daten) {
+  const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
+  for (const a of d.aufgaben) {
+    if (a.erledigt || !a.faellig || a.faellig > bis) continue;
+    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+  }
+  for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", ueberfaellig: false });
+  }
+  e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
+  return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
+    zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e };
+}
+async function cockpitSchreiben() {
+  if (!CFG.cockpit) return;
+  await OD.ordnerSicher(CFG.cockpit.split("/").slice(0, -1).join("/"));
+  await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(cockpitDaten(), null, 1), "application/json");
 }
 let exportTimer = null;
 function exportBald() {

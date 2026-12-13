@@ -8,4 +8,5 @@ window.KAL_CONFIG = {
   datei: "Kalender App/kalender-daten.json",   // alle Termine und Aufgaben
   export: "Kalender App/Export",               // Kalender (.ics) und Aufgaben (.xlsx), immer aktuell
   archiv: "Kalender App/Export/Archiv",         // eine Sicherung pro Monat
+  cockpit: "Rüb Cockpit/kalender.json",         // Übergabe an die Tagesansicht der Startseite
 };
