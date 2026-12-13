@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.3";
+const VERSION = "1.4";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -59,13 +59,14 @@ function standAktuell() {
 
 /* ---------- Kalender ---------- */
 // Kennzeichnung: Farbstreifen (Bereich) und Kürzel (Person)
-const farbStil = (person) => `style="--bf:${personFlaeche(person)}"`;
+const farbStil = (x) => `style="--bf:${eintragFlaeche(x)}"`;
 // Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
-const etiketten = (art, bereich, person) => `<span class="etiketten"><span class="chip">${art}</span>${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
+const etiketten = (art, bereich, person, titel) => `<span class="etiketten"><span class="chip">${art}</span>${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:${GEBURTSTAG_FARBE}">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
-  const da = new Set(liste.map((x) => x.person || ""));
-  const l = [["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Beide"], ["", "Ohne Zuständigkeit"]].filter(([p]) => da.has(p));
-  return l.length ? `<div class="legende">${l.map(([p, t]) => `<span><i style="background:${personFlaeche(p)}"></i>${t}</span>`).join("")}</div>` : "";
+  const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
+  const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
+    ["Kinder", "Kinder", personFlaeche("Kinder")], ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", GEBURTSTAG_FARBE], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
+  return l.length ? `<div class="legende">${l.map(([, t, f]) => `<span><i style="background:${f}"></i>${t}</span>`).join("")}</div>` : "";
 }
 function viewKalender() {
   const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
@@ -78,7 +79,7 @@ function viewKalender() {
     const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe");
     zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}: ${termine.length} Termine, ${aufg.length} Aufgaben">
       <span class="kt-zahl">${+d.slice(8)}</span>
-      <span class="kt-punkte">${termine.slice(0, 3).map((x) => `<i class="p-termin" style="background:${personFlaeche(x.t.person)}"></i>`).join("")}${aufg.slice(0, termine.length ? 2 : 3).map((x) => `<i class="p-aufgabe${x.a.faellig < h ? " ueber" : ""}" style="background:${personFlaeche(x.a.person)}"></i>`).join("")}</span>
+      <span class="kt-punkte">${termine.slice(0, 3).map((x) => `<i class="p-termin" style="background:${eintragFlaeche(x.t)}"></i>`).join("")}${aufg.slice(0, termine.length ? 2 : 3).map((x) => `<i class="p-aufgabe${x.a.faellig < h ? " ueber" : ""}" style="background:${eintragFlaeche(x.a)}"></i>`).join("")}</span>
     </button>`;
   }
   const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
@@ -106,18 +107,18 @@ function viewKalender() {
 }
 function terminZeile(t, start) {
   const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
-  return `<li class="markiert" ${farbStil(t.person)}><button class="zeile" data-termin="${esc(t.id)}">
+  return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
     <span class="z-zeit">${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
-    <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person)}</span></span>
+    <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 function aufgabeZeile(a) {
   const h = heute(), kl = a.faellig && a.faellig < h ? "neg" : a.faellig && a.faellig <= plusTage(h, 7) ? "bald" : "";
-  return `<li class="a-zeile markiert" ${farbStil(a.person)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
+  return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten("Aufgabe", a.bereich, a.person)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten("Aufgabe", a.bereich, a.person, a.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -196,7 +197,7 @@ function frage(titel, text, { ja = "Ja" } = {}) {
 }
 const feld = (id, label, wert, extra = "") => `<div class="feld block"><label for="${id}">${label}</label><input id="${id}" value="${esc(wert ?? "")}" autocomplete="off" ${extra}></div>`;
 const bereichListe = () => `<datalist id="bereiche">${alleBereiche().map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`;
-const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"]].map(([w, t]) => `<option value="${w}" ${wert === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"], ["Kinder", "Kinder"], ["Familie", "Familie (alle)"]].map(([w, t]) => `<option value="${w}" ${wert === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
 const rhythmusFelder = (r) => `<div class="feld"><label for="r-einheit">Wiederholung</label><select id="r-einheit">${EINHEITEN.map(([w, t]) => `<option value="${w}" ${(r?.einheit || "") === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
   <div class="feld" id="r-n-feld" ${r ? "" : "hidden"}><label for="r-n">Alle … (Intervall)</label><input id="r-n" type="number" min="1" max="99" inputmode="numeric" value="${r?.intervall || 1}"></div>`;
 function rhythmusLesen(dlg) {

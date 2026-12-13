@@ -446,7 +446,7 @@ a.zeile { color: inherit; text-decoration: none; }
 .kt-punkte i { width: 6px; height: 6px; border-radius: 50%; display: block; }
 .p-termin { background: var(--serie-2); }
 .p-aufgabe { background: var(--text-2); border-radius: 1.5px !important; }
-.p-aufgabe.ueber { box-shadow: 0 0 0 1.5px #ff6b5b; }
+.p-aufgabe.ueber { box-shadow: 0 0 0 1.5px var(--text); }
 /* Kennzeichnung: Farbstreifen je Bereich, Kürzel je Person */
 li.markiert { position: relative; padding-left: 9px; }
 li.markiert::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--bf, transparent); }

@@ -71,14 +71,19 @@ function bereichFarbe(bereich) {
   return FARBEN[h % FARBEN.length];
 }
 // Farbe gehört der Person: Peter blau, Jana grün, beide blau-grün, ohne Zuständigkeit grau
-const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#5b9cf5,#4cc38a" };
+const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#5b9cf5,#4cc38a", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
+const GEBURTSTAG_FARBE = "#ff6b5b";
+const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "");
 function personFarbe(p) { return PERSON_FARBE[p] || "#9a9a9a"; }
 function personFlaeche(p) { const f = personFarbe(p); return f.includes(",") ? `linear-gradient(135deg,${f})` : f; }
+// Farbe eines Eintrags: Geburtstage rot, sonst die Farbe der Person
+function eintragFarbe(x) { return istGeburtstag(x) ? GEBURTSTAG_FARBE : personFarbe(x?.person); }
+function eintragFlaeche(x) { return istGeburtstag(x) ? GEBURTSTAG_FARBE : personFlaeche(x?.person); }
 function personKurz(p) { return p === "Peter & Jana" ? "P+J" : p === "Peter" ? "P" : p === "Jana" ? "J" : ""; }
 
 /* ---------- Import ---------- */
 // Outlook-Titel „Jahr (jedes 2.) - Privat - Peter - TÜV Audi A3“ → Rhythmus, Bereich, Person, Titel
-const PERSONEN = ["Peter", "Jana", "Peter & Jana"];
+const PERSONEN = ["Peter", "Jana", "Peter & Jana", "Kinder", "Familie"];
 function outlookTitel(titel, kategorie) {
   const teile = String(titel).split(" - ").map((t) => t.trim());
   const r = teile.length >= 3 ? rhythmusAusWort(teile[0]) : null;
@@ -253,10 +258,10 @@ function cockpitDaten(d = S.daten) {
   const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
   for (const a of d.aufgaben) {
     if (a.erledigt || !a.faellig || a.faellig > bis) continue;
-    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: personFarbe(a.person), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: eintragFarbe(a), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
   }
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
-    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: personFarbe(t.person), ueberfaellig: false });
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
   }
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
