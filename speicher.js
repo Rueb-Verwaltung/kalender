@@ -1,0 +1,162 @@
+/* Kalender – Anmeldung und OneDrive.
+   Alles läuft direkt zwischen Gerät und eigenem OneDrive (Microsoft Graph), kein anderer Server.
+   Anmeldung wie Real Cash und Scan-Eingang (OAuth 2.0 mit PKCE, ohne Zusatzbibliothek). */
+"use strict";
+
+const CFG = window.KAL_CONFIG || {};
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("ka." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ka." + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem("ka." + k); } catch {} },
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+class NichtAngemeldet extends Error {}
+class Konflikt extends Error {}
+
+function jwtKonto(idToken) {
+  try {
+    let b = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    b += "=".repeat((4 - (b.length % 4)) % 4);
+    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), (x) => x.charCodeAt(0))));
+    const mail = c.preferred_username || c.email || c.upn || "";
+    return mail || c.name ? { name: c.name || "", mail } : null;
+  } catch { return null; }
+}
+
+/* ---------- Anmeldung ---------- */
+const AUTH = {
+  scope: "openid profile offline_access Files.ReadWrite",
+  basis() { return `https://login.microsoftonline.com/${CFG.tenantId || "organizations"}/oauth2/v2.0`; },
+  redirect() { return location.origin + location.pathname; },
+  b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  async anmelden() {
+    const verifier = this.b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = this.b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    const state = uid() + uid();
+    LS.set("pkce", { verifier, state, hash: location.hash });
+    const q = new URLSearchParams({
+      client_id: CFG.clientId, response_type: "code", redirect_uri: this.redirect(), response_mode: "query",
+      scope: this.scope, state, code_challenge: challenge, code_challenge_method: "S256", prompt: "select_account",
+    });
+    location.assign(`${this.basis()}/authorize?${q}`);
+  },
+  async tokenAnfragen(params) {
+    const res = await fetch(`${this.basis()}/token`, {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CFG.clientId, scope: this.scope, ...params }),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error_description || j.error || "Anmeldung fehlgeschlagen");
+    const t = { access: j.access_token, refresh: j.refresh_token, ablauf: Date.now() + (j.expires_in - 60) * 1000 };
+    LS.set("token", t);
+    const konto = jwtKonto(j.id_token);
+    if (konto) LS.set("konto", konto);
+    return t;
+  },
+  async rueckkehr() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("code") && !q.has("error")) return false;
+    const pk = LS.get("pkce", null);
+    LS.del("pkce");
+    history.replaceState(null, "", this.redirect() + (pk?.hash || "#kalender"));
+    if (q.has("error")) throw new Error(q.get("error_description") || q.get("error"));
+    if (!pk || pk.state !== q.get("state")) throw new Error("Anmeldung ungültig – bitte erneut versuchen.");
+    await this.tokenAnfragen({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: this.redirect(), code_verifier: pk.verifier });
+    return true;
+  },
+  async token() {
+    const t = LS.get("token", null);
+    if (!t) return null;
+    if (t.access && Date.now() < t.ablauf) return t.access;
+    if (!t.refresh) return null;
+    try { return (await this.tokenAnfragen({ grant_type: "refresh_token", refresh_token: t.refresh })).access; }
+    catch { LS.del("token"); return null; }
+  },
+  abmelden() { LS.del("token"); LS.del("konto"); location.hash = "#kalender"; location.reload(); },
+};
+
+/* ---------- Microsoft Graph ---------- */
+const GRAPH = "https://graph.microsoft.com/v1.0/me/drive";
+const pfadUrl = (pfad) => `${GRAPH}/root:/${pfad.split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
+
+async function graph(url, { method = "GET", body, headers = {} } = {}) {
+  const tok = await AUTH.token();
+  if (!tok) throw new NichtAngemeldet();
+  const h = { Authorization: "Bearer " + tok, ...headers };
+  if (body !== undefined && typeof body === "object" && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && !(body instanceof Uint8Array)) {
+    h["Content-Type"] = "application/json"; body = JSON.stringify(body);
+  }
+  const res = await fetch(url, { method, headers: h, body, cache: "no-store" });
+  if (res.status === 401) { LS.del("token"); throw new NichtAngemeldet(); }
+  if (res.status === 404) return null;
+  if (res.status === 412) throw new Konflikt();
+  if (!res.ok) {
+    let msg = "";
+    try { msg = (await res.json()).error?.message || ""; } catch {}
+    throw new Error(msg || `OneDrive-Fehler (${res.status})`);
+  }
+  return res.status === 204 ? true : res.json();
+}
+
+const OD = {
+  async element(pfad) { return graph(`${pfadUrl(pfad)}?$select=id,name,folder,file,eTag`); },
+  async ordnerSicher(pfad) {
+    const da = await this.element(pfad);
+    if (da) { if (!da.folder) throw new Error(`„${pfad}“ ist kein Ordner.`); return da.id; }
+    const teile = pfad.split("/").filter(Boolean), name = teile.pop();
+    const elternUrl = teile.length ? `${pfadUrl(teile.join("/"))}:/children` : `${GRAPH}/root/children`;
+    if (teile.length) await this.ordnerSicher(teile.join("/"));
+    const neu = await graph(elternUrl, { method: "POST", body: { name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" } });
+    return neu.id;
+  },
+  async jsonLesen(pfad) {
+    const meta = await graph(`${pfadUrl(pfad)}?select=id,eTag,@microsoft.graph.downloadUrl`);
+    if (!meta) return null;
+    const res = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
+    if (!res.ok) throw new Error(`„${pfad}“ konnte nicht geladen werden (${res.status})`);
+    const text = await res.text();
+    try { return { daten: JSON.parse(text), etag: meta.eTag }; }
+    catch { throw new Error(`„${pfad}“ ist keine gültige JSON-Datei.`); }
+  },
+  async jsonSchreiben(pfad, daten, etag) {
+    const h = etag ? { "If-Match": etag } : {};
+    const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
+    return m.eTag;
+  },
+  // Datei schreiben (überschreibt); bis 4 MB
+  async dateiSchreiben(pfad, inhalt, typ) {
+    return graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: inhalt, headers: { "Content-Type": typ } });
+  },
+};
+
+/* ---------- Daten ---------- */
+const leer = () => ({ version: 1, termine: [], aufgaben: [], verlauf: [], export: null });
+const S = { daten: null, etag: null, geladenUm: 0 };
+
+async function laden() {
+  const j = await OD.jsonLesen(CFG.datei);
+  S.daten = { ...leer(), ...(j?.daten || {}) };
+  S.etag = j?.etag || null;
+  S.geladenUm = Date.now();
+}
+
+// Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden
+async function speichern(mutator) {
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const kopie = structuredClone(S.daten);
+    const erg = mutator(kopie);
+    try {
+      if (!S.etag) await OD.ordnerSicher(CFG.datei.split("/").slice(0, -1).join("/"));
+      S.etag = await OD.jsonSchreiben(CFG.datei, kopie, S.etag);
+      S.daten = kopie;
+      exportBald();
+      return erg;
+    } catch (e) {
+      if (!(e instanceof Konflikt)) throw e;
+      await laden();
+    }
+  }
+  throw new Error("Speichern nicht möglich – bitte neu laden.");
+}

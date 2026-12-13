@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kalender</title>
+  <script>
+    (function () {
+      var t = "dunkel";
+      try { var v = localStorage.getItem("ka.design"); if (v) t = JSON.parse(v); } catch (e) {}
+      if (t === "dunkel") document.documentElement.setAttribute("data-theme", "dark");
+      else if (t === "hell") document.documentElement.setAttribute("data-theme", "light");
+    })();
+  </script>
+  <meta name="theme-color" content="#151515">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kalender">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app.css?v=2">
+</head>
+<body>
+  <header class="kopf">
+    <a class="logo" href="../" aria-label="Zur Rüb-Startseite" title="Rüb"></a>
+    <h1 id="titel">Kalender</h1>
+    <span id="stand" class="stand num"></span>
+  </header>
+
+  <main id="inhalt" tabindex="-1"></main>
+
+  <div class="unten" id="unten">
+    <div id="meldung" class="meldung" role="status" aria-live="polite"></div>
+    <button type="button" class="plus" aria-label="Neu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <nav class="nav drei" aria-label="Bereiche" hidden>
+      <a href="#kalender" data-b="kalender"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></svg><span>Kalender</span></a>
+      <a href="#aufgaben" data-b="aufgaben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l1.5 1.5L8.5 5M11 7h9M4 12.5l1.5 1.5 3-3M11 13h9M11 19h9M5.5 19h.01"/></svg><span>Aufgaben</span></a>
+      <a href="#mehr" data-b="mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span>Mehr</span></a>
+    </nav>
+  </div>
+
+  <dialog id="dlg" class="blatt" aria-labelledby="dlg-titel"></dialog>
+  <dialog id="dlg2" class="blatt klein"></dialog>
+
+  <script src="config.js?v=2"></script>
+  <script src="speicher.js?v=2"></script>
+  <script src="kern.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+</body>
+</html>

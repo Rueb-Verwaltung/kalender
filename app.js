@@ -1,0 +1,457 @@
+/* Kalender – Oberfläche. Drei Bereiche: Kalender · Aufgaben · Mehr (wie Real Cash und Scan-Eingang).
+   Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
+"use strict";
+
+const VERSION = "1.0";
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const ICON = {
+  kalender: "M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4",
+  aufgaben: "M4 6.5l1.5 1.5L8.5 5M11 7h9M4 12.5l1.5 1.5 3-3M11 13h9M11 19h9M5.5 19h.01",
+  pfeil: "M9 6l6 6-6 6",
+  links: "M15 6l-6 6 6 6",
+  wieder: "M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4",
+  plus: "M12 5v14M5 12h14",
+};
+const ic = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const BEREICHE = [["kalender", "Kalender"], ["aufgaben", "Aufgaben"], ["mehr", "Mehr"]];
+const aktuellerBereich = () => { const h = location.hash.slice(1); return BEREICHE.some(([x]) => x === h) ? h : "kalender"; };
+const konto = () => LS.get("konto", null);
+const wer = () => LS.get("ich", "") || konto()?.name || "";
+
+// Ansicht-Zustand (nur auf diesem Gerät)
+const A = { monat: heute().slice(0, 7), tag: heute(), person: LS.get("filterPerson", ""), bereich: "", suche: "" };
+
+/* ---------- Auswertungen ---------- */
+const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
+const passtFilter = (x) => (!A.person || x.person === A.person || x.person === "Peter & Jana" || !x.person) && (!A.bereich || x.bereich === A.bereich)
+  && (!A.suche || `${x.titel} ${x.notiz} ${x.bereich}`.toLowerCase().includes(A.suche.toLowerCase()));
+const alleBereiche = () => [...new Set([...S.daten.aufgaben, ...S.daten.termine].map((x) => x.bereich).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+function eintraegeVon(von, bis) {
+  const m = new Map(), dazu = (iso, e) => { if (!m.has(iso)) m.set(iso, []); m.get(iso).push(e); };
+  for (const t of S.daten.termine.filter(passtFilter)) {
+    for (const v of vorkommen(t, von, bis)) for (let d = v.start; d <= v.ende; d = plusTage(d, 1)) if (d >= von && d <= bis) dazu(d, { art: "termin", t, start: v.start });
+  }
+  for (const a of offeneAufgaben().filter((x) => x.faellig && passtFilter(x))) {
+    if (a.faellig >= von && a.faellig <= bis) dazu(a.faellig, { art: "aufgabe", a });
+  }
+  return m;
+}
+
+function render() {
+  const b = aktuellerBereich();
+  $$(".nav a").forEach((a) => a.setAttribute("aria-current", a.dataset.b === b ? "page" : "false"));
+  $("#titel").textContent = BEREICHE.find(([x]) => x === b)[1];
+  $(".nav").hidden = false;
+  $(".plus").hidden = b === "mehr";
+  const main = $("#inhalt");
+  main.innerHTML = b === "kalender" ? viewKalender() : b === "aufgaben" ? viewAufgaben() : viewMehr();
+  binde(main);
+  standAktuell();
+  masse();
+}
+function masse() { document.documentElement.style.setProperty("--nav-h", $(".nav").offsetHeight + "px"); }
+function standAktuell() {
+  const h = heute(), o = offeneAufgaben();
+  const ueber = o.filter((a) => a.faellig && a.faellig < h).length, heu = o.filter((a) => a.faellig === h).length;
+  $("#stand").textContent = [ueber && `${ueber} überfällig`, `${heu} heute`].filter(Boolean).join(" · ");
+}
+
+/* ---------- Kalender ---------- */
+function filterLeiste() {
+  return `<div class="filter">
+    <div class="segment" id="f-person">${[["", "Alle"], ["Peter", "Peter"], ["Jana", "Jana"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${A.person === w}">${t}</button>`).join("")}</div>
+  </div>`;
+}
+function viewKalender() {
+  const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
+  const versatz = (zuDatum(erster).getUTCDay() + 6) % 7, start = plusTage(erster, -versatz);
+  const ende = plusTage(start, 41), h = heute();
+  const e = eintraegeVon(start, ende);
+  let zellen = "";
+  for (let i = 0; i < 42; i++) {
+    const d = plusTage(start, i), liste = e.get(d) || [];
+    const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe");
+    zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}: ${termine.length} Termine, ${aufg.length} Aufgaben">
+      <span class="kt-zahl">${+d.slice(8)}</span>
+      <span class="kt-punkte">${termine.slice(0, 3).map(() => `<i class="p-termin"></i>`).join("")}${aufg.length ? `<i class="p-aufgabe${aufg.some((x) => x.a.faellig < h) ? " ueber" : ""}"></i>` : ""}</span>
+    </button>`;
+  }
+  const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
+  const ueberfaellig = A.tag === h ? offeneAufgaben().filter((a) => a.faellig && a.faellig < h && passtFilter(a)) : [];
+  return `${filterLeiste()}
+  <div class="karte kal">
+    <div class="kal-kopf">
+      <button type="button" class="kal-pfeil" id="k-zurueck" aria-label="Voriger Monat">${ic("links")}</button>
+      <h2>${MONATE[m - 1]} ${j}</h2>
+      <button type="button" class="kal-pfeil" id="k-vor" aria-label="Nächster Monat">${ic("pfeil")}</button>
+    </div>
+    <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
+    <div class="kal-gitter">${zellen}</div>
+    ${A.monat !== h.slice(0, 7) || A.tag !== h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}
+  </div>
+  <div class="karte">
+    <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
+    ${tagListe.length || ueberfaellig.length ? `<ul class="liste">
+      ${tagListe.filter((x) => x.art === "termin").sort((a, b) => (a.t.zeit || "").localeCompare(b.t.zeit || "")).map((x) => terminZeile(x.t, x.start)).join("")}
+      ${tagListe.filter((x) => x.art === "aufgabe").map((x) => aufgabeZeile(x.a)).join("")}
+      ${ueberfaellig.length ? `<li class="trenner">Überfällig</li>${ueberfaellig.map(aufgabeZeile).join("")}` : ""}
+    </ul>` : `<p class="leer">Nichts geplant.</p>`}
+  </div>`;
+}
+function terminZeile(t, start) {
+  const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
+  return `<li><button class="zeile" data-termin="${esc(t.id)}">
+    <span class="z-zeit">${esc(zeit)}</span>
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
+    <span class="zeile-sub">${[t.ort, t.person, t.bereich, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</span></span>
+    ${ic("pfeil", "pfeil")}</button></li>`;
+}
+function aufgabeZeile(a) {
+  const h = heute(), kl = a.faellig && a.faellig < h ? "neg" : a.faellig && a.faellig <= plusTage(h, 7) ? "bald" : "";
+  return `<li class="a-zeile"><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
+    <button class="zeile" data-aufgabe="${esc(a.id)}">
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${[a.bereich, a.person].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</span></span>
+    ${ic("pfeil", "pfeil")}</button></li>`;
+}
+
+/* ---------- Aufgaben ---------- */
+function viewAufgaben() {
+  const h = heute(), w = plusTage(h, 7), m30 = plusTage(h, 30);
+  const l = offeneAufgaben().filter(passtFilter).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999") || a.titel.localeCompare(b.titel, "de"));
+  const gruppen = [
+    ["Überfällig", l.filter((a) => a.faellig && a.faellig < h)],
+    ["Heute", l.filter((a) => a.faellig === h)],
+    ["Nächste 7 Tage", l.filter((a) => a.faellig > h && a.faellig <= w)],
+    ["Nächste 30 Tage", l.filter((a) => a.faellig > w && a.faellig <= m30)],
+    ["Später", l.filter((a) => a.faellig > m30)],
+    ["Ohne Datum", l.filter((a) => !a.faellig)],
+  ].filter(([, x]) => x.length);
+  const fertig = S.daten.aufgaben.filter((a) => a.erledigt && passtFilter(a)).sort((a, b) => b.erledigt.localeCompare(a.erledigt)).slice(0, 30);
+  return `${filterLeiste()}
+  <div class="filter">
+    <input type="search" id="f-suche" placeholder="Suchen" value="${esc(A.suche)}" autocomplete="off">
+    <select id="f-bereich" aria-label="Bereich"><option value="">Alle Bereiche</option>${alleBereiche().map((b) => `<option ${A.bereich === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
+  </div>
+  ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map(aufgabeZeile).join("")}</ul></div>`).join("")
+    : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
+  ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;
+}
+
+/* ---------- Mehr ---------- */
+function viewMehr() {
+  const d = S.daten, k = konto(), akt = LS.get("exportAktuell", null);
+  return `
+  <div class="gruppe"><h2>Export</h2>
+    <div class="eintrag"><span class="e-text">Immer aktuell im OneDrive<span class="e-sub">${esc(CFG.export)}: „Kalender aktuell.ics“ und „Aufgaben aktuell.xlsx“, nach jeder Änderung neu${akt ? " · zuletzt " + esc(new Date(akt).toLocaleString("de-DE")) : ""}</span></span></div>
+    <div class="eintrag"><span class="e-text">Monatliche Sicherung<span class="e-sub">${esc(CFG.archiv)} · ${d.export?.monat ? "zuletzt für " + esc(d.export.monat) : "noch keine"} (beim ersten Öffnen im Monat)</span></span></div>
+    <button class="eintrag" id="m-export"><span class="e-text">Jetzt exportieren und herunterladen<span class="e-sub">.ics öffnet Outlook, Google und Apple Kalender · .xlsx öffnet Excel</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Import</h2>
+    <button class="eintrag" id="m-import"><span class="e-text">Aufgaben aus Excel importieren<span class="e-sub">Outlook-Export (Aufgabenbetreff, Fälligkeitsdatum, Kategorien) oder „Aufgaben aktuell.xlsx“ dieser App. Vorher siehst du eine Vorschau.</span></span>${ic("pfeil", "pfeil")}</button>
+    <input type="file" id="m-datei" accept=".xlsx" hidden>
+  </div>
+  <div class="gruppe"><h2>Ich bin</h2>
+    <div class="seg-feld"><div class="segment" id="m-ich">${["Peter", "Jana"].map((w) => `<button type="button" data-w="${w}" aria-pressed="${wer() === w}">${w}</button>`).join("")}</div></div>
+    <div class="eintrag"><span class="e-text leise"><span class="e-sub">Für den Verlauf „erledigt von“. Gilt nur auf diesem Gerät.</span></span></div>
+  </div>
+  <div class="gruppe"><h2>Daten</h2>
+    <div class="eintrag"><span class="e-text">Datei im OneDrive<span class="e-sub">${esc(CFG.datei)} · ${d.termine.length} Termine, ${d.aufgaben.length} Aufgaben</span></span></div>
+    <button class="eintrag" id="m-laden"><span class="e-text">Neu laden</span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Darstellung</h2>
+    <div class="seg-feld"><div class="segment" id="m-design">${[["dunkel", "Dunkel"], ["hell", "Hell"], ["automatisch", "Wie System"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${LS.get("design", "dunkel") === w}">${t}</button>`).join("")}</div></div>
+  </div>
+  <div class="gruppe"><h2>Konto</h2>
+    <div class="eintrag"><span class="e-text">${esc(k?.name || "Angemeldet")}<span class="e-sub">${esc(k?.mail || "")}</span></span></div>
+    <button class="eintrag gefahr" id="m-ab"><span class="e-text">Abmelden</span></button>
+  </div>
+  <p class="fuss">Kalender ${VERSION}</p>`;
+}
+
+/* ---------- Blätter ---------- */
+const blattHtml = (titel, inhalt, leiste, formId = "bform") =>
+  `<form class="blatt-form" id="${formId}" novalidate>
+    <header class="blatt-titel"><h2 id="dlg-titel">${titel}</h2></header>
+    <div class="blatt-inhalt">${inhalt}</div>
+    <footer class="blatt-leiste">${leiste}</footer>
+  </form>`;
+function blattOeffnen(html, { dlg = $("#dlg"), klein = false } = {}) {
+  dlg.className = "blatt" + (klein ? " klein" : "");
+  dlg.innerHTML = html;
+  $$("[data-zu]", dlg).forEach((b) => b.addEventListener("click", () => dlg.close()));
+  if (!dlg.open) dlg.showModal();
+  return dlg;
+}
+const blattOffen = () => $("#dlg").open || $("#dlg2").open;
+function frage(titel, text, { ja = "Ja" } = {}) {
+  return new Promise((ok) => {
+    const dlg = blattOeffnen(blattHtml(titel, `<p style="margin:4px 4px 8px;color:var(--text-2)">${esc(text)}</p>`,
+      `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer">${esc(ja)}</button>`, "fform"), { dlg: $("#dlg2"), klein: true });
+    let antwort = false;
+    $("#fform").addEventListener("submit", (e) => { e.preventDefault(); antwort = true; dlg.close(); });
+    dlg.addEventListener("close", () => ok(antwort), { once: true });
+  });
+}
+const feld = (id, label, wert, extra = "") => `<div class="feld block"><label for="${id}">${label}</label><input id="${id}" value="${esc(wert ?? "")}" autocomplete="off" ${extra}></div>`;
+const bereichListe = () => `<datalist id="bereiche">${alleBereiche().map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`;
+const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"]].map(([w, t]) => `<option value="${w}" ${wert === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+const rhythmusFelder = (r) => `<div class="feld"><label for="r-einheit">Wiederholung</label><select id="r-einheit">${EINHEITEN.map(([w, t]) => `<option value="${w}" ${(r?.einheit || "") === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+  <div class="feld" id="r-n-feld" ${r ? "" : "hidden"}><label for="r-n">Alle … (Intervall)</label><input id="r-n" type="number" min="1" max="99" inputmode="numeric" value="${r?.intervall || 1}"></div>`;
+function rhythmusLesen(dlg) {
+  const e = $("#r-einheit", dlg).value;
+  return e ? { einheit: e, intervall: Math.max(1, +$("#r-n", dlg).value || 1) } : null;
+}
+function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (e) => { $("#r-n-feld", dlg).hidden = !e.target.value; }); }
+
+function neuWahl() {
+  const dlg = blattOeffnen(blattHtml("Neu", `<div class="typ-wahl"><button type="button" class="knopf" id="n-termin">${ic("kalender", "k-icon")}Termin</button><button type="button" class="knopf" id="n-aufgabe">${ic("aufgaben", "k-icon")}Aufgabe</button></div>`,
+    `<button type="button" class="knopf" data-zu>Abbrechen</button>`), { klein: true });
+  $("#n-termin", dlg).addEventListener("click", () => terminBlatt(null));
+  $("#n-aufgabe", dlg).addEventListener("click", () => aufgabeBlatt(null));
+}
+
+function terminBlatt(t) {
+  const neu = !t;
+  t = t || { titel: "", datum: aktuellerBereich() === "kalender" ? A.tag : heute(), zeit: "", zeitEnde: "", ende: "", ort: "", person: "", bereich: "", notiz: "", rhythmus: null };
+  const dlg = blattOeffnen(blattHtml(neu ? "Neuer Termin" : "Termin", `
+    <div class="feldgruppe">
+      ${feld("t-titel", "Titel", t.titel, "required")}
+      <div class="feld"><label for="t-datum">Datum</label><input type="date" id="t-datum" value="${esc(t.datum)}" required></div>
+      <div class="feld"><label for="t-ganz">Ganztägig</label><input type="checkbox" id="t-ganz" ${t.zeit ? "" : "checked"}></div>
+      <div id="t-zeiten" ${t.zeit ? "" : "hidden"}>
+        <div class="feld"><label for="t-von">Von</label><input type="time" id="t-von" value="${esc(t.zeit || "")}"></div>
+        <div class="feld"><label for="t-bis">Bis</label><input type="time" id="t-bis" value="${esc(t.zeitEnde || "")}"></div>
+      </div>
+      <div class="feld"><label for="t-ende">Letzter Tag (mehrtägig)</label><input type="date" id="t-ende" value="${esc(t.ende || "")}"></div>
+      ${rhythmusFelder(t.rhythmus)}
+    </div>
+    <div class="feldgruppe">
+      ${feld("t-ort", "Ort", t.ort)}
+      ${personWahl("t-person", t.person)}
+      ${feld("t-bereich", "Bereich", t.bereich, 'list="bereiche"')}
+      <div class="feld block"><label for="t-notiz">Notiz</label><textarea id="t-notiz" rows="3">${esc(t.notiz || "")}</textarea></div>
+    </div>${bereichListe()}`,
+    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="t-loeschen">Löschen</button>`}<button type="submit" class="knopf primaer">Sichern</button>`, "tform"));
+  rhythmusBinden(dlg);
+  $("#t-ganz", dlg).addEventListener("change", (e) => { $("#t-zeiten", dlg).hidden = e.target.checked; });
+  $("#t-loeschen", dlg)?.addEventListener("click", async () => {
+    if (!(await frage("Termin löschen?", `„${t.titel}“${t.rhythmus ? " mit allen Wiederholungen" : ""} wird gelöscht.`, { ja: "Löschen" }))) return;
+    try { await speichern((d) => { d.termine = d.termine.filter((x) => x.id !== t.id); }); dlg.close(); status("Gelöscht"); render(); } catch (e) { fehler(e); }
+  });
+  $("#tform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const ganz = $("#t-ganz", dlg).checked;
+    const w = { titel: $("#t-titel", dlg).value.trim(), datum: $("#t-datum", dlg).value, zeit: ganz ? "" : $("#t-von", dlg).value, zeitEnde: ganz ? "" : $("#t-bis", dlg).value,
+      ende: $("#t-ende", dlg).value, ort: $("#t-ort", dlg).value.trim(), person: $("#t-person", dlg).value, bereich: $("#t-bereich", dlg).value.trim(),
+      notiz: $("#t-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg) };
+    if (!w.titel || !w.datum) { status("Bitte Titel und Datum angeben.", true); return; }
+    if (w.ende && w.ende < w.datum) { status("Der letzte Tag liegt vor dem ersten.", true); return; }
+    if (!ganz && !w.zeit) { status("Bitte eine Uhrzeit angeben oder „Ganztägig“ wählen.", true); return; }
+    try {
+      await speichern((d) => {
+        if (neu) d.termine.push({ id: uid(), ...w, angelegt: new Date().toISOString(), von: wer() });
+        else Object.assign(d.termine.find((x) => x.id === t.id), w);
+      });
+      dlg.close(); A.tag = w.datum; A.monat = w.datum.slice(0, 7); status("Gesichert"); render();
+    } catch (err) { fehler(err); }
+  });
+}
+
+function aufgabeBlatt(a) {
+  const neu = !a;
+  a = a || { titel: "", faellig: aktuellerBereich() === "kalender" ? A.tag : "", person: A.person || wer(), bereich: "", notiz: "", rhythmus: null, erledigt: null };
+  const dlg = blattOeffnen(blattHtml(neu ? "Neue Aufgabe" : "Aufgabe", `
+    <div class="feldgruppe">
+      ${feld("a-titel", "Was ist zu tun?", a.titel, "required")}
+      <div class="feld"><label for="a-faellig">Fällig</label><input type="date" id="a-faellig" value="${esc(a.faellig || "")}"></div>
+      ${rhythmusFelder(a.rhythmus)}
+    </div>
+    <div class="feldgruppe">
+      ${personWahl("a-person", a.person)}
+      ${feld("a-bereich", "Bereich", a.bereich, 'list="bereiche"')}
+      <div class="feld block"><label for="a-notiz">Notiz</label><textarea id="a-notiz" rows="3">${esc(a.notiz || "")}</textarea></div>
+    </div>${bereichListe()}
+    ${a.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(a.erledigt)}.</p>` : ""}
+    ${!neu ? verlaufHtml(a.id) : ""}`,
+    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="a-loeschen">Löschen</button>`}
+     ${!neu ? `<button type="button" class="knopf" id="a-status">${a.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
+     <button type="submit" class="knopf primaer">Sichern</button>`, "aform"));
+  rhythmusBinden(dlg);
+  const werte = () => ({ titel: $("#a-titel", dlg).value.trim(), faellig: $("#a-faellig", dlg).value, person: $("#a-person", dlg).value,
+    bereich: $("#a-bereich", dlg).value.trim(), notiz: $("#a-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg) });
+  $("#a-loeschen", dlg)?.addEventListener("click", async () => {
+    if (!(await frage("Aufgabe löschen?", `„${a.titel}“ wird gelöscht${a.rhythmus ? ", auch alle künftigen Wiederholungen" : ""}.`, { ja: "Löschen" }))) return;
+    try { await speichern((d) => { d.aufgaben = d.aufgaben.filter((x) => x.id !== a.id); }); dlg.close(); status("Gelöscht"); render(); } catch (e) { fehler(e); }
+  });
+  $("#a-status", dlg)?.addEventListener("click", async () => {
+    const w = werte();
+    if (!w.titel) { status("Bitte eintragen, was zu tun ist.", true); return; }
+    try {
+      if (a.erledigt) { await speichern((d) => { Object.assign(d.aufgaben.find((x) => x.id === a.id), w, { erledigt: null }); }); status("Wieder offen"); }
+      else { await speichern((d) => { Object.assign(d.aufgaben.find((x) => x.id === a.id), w); }); await erledigen(a.id); }
+      dlg.close(); render();
+    } catch (e) { fehler(e); }
+  });
+  $("#aform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const w = werte();
+    if (!w.titel) { status("Bitte eintragen, was zu tun ist.", true); return; }
+    if (w.rhythmus && !w.faellig) { status("Für eine Wiederholung braucht es ein Fälligkeitsdatum.", true); return; }
+    try {
+      await speichern((d) => {
+        if (neu) d.aufgaben.push({ id: uid(), ...w, erledigt: null, angelegt: new Date().toISOString(), von: wer() });
+        else Object.assign(d.aufgaben.find((x) => x.id === a.id), w);
+      });
+      dlg.close(); status("Gesichert"); render();
+    } catch (err) { fehler(err); }
+  });
+}
+function verlaufHtml(id) {
+  const v = (S.daten.verlauf || []).filter((x) => x.id === id).slice(-5).reverse();
+  return v.length ? `<div class="gruppen-titel">Zuletzt erledigt</div><div class="feldgruppe">${v.map((x) => `<div class="feld"><span class="lbl">${datumDe(x.am)}</span><span class="wert">${x.faellig ? "fällig war " + datumDe(x.faellig) : ""}${x.wer ? " · " + esc(x.wer) : ""}</span></div>`).join("")}</div>` : "";
+}
+
+// Erledigen: wiederkehrend → nächste Fälligkeit, sonst als erledigt markieren. Jede Erledigung landet im Verlauf.
+async function erledigen(id) {
+  const naechste = await speichern((d) => {
+    const a = d.aufgaben.find((x) => x.id === id);
+    if (!a || a.erledigt) return undefined;
+    d.verlauf = d.verlauf || [];
+    d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer() });
+    if (d.verlauf.length > 3000) d.verlauf = d.verlauf.slice(-3000);
+    const n = naechsteFaelligkeit(a);
+    if (n) { a.faellig = n; return n; }
+    a.erledigt = heute();
+    return null;
+  });
+  status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt");
+}
+
+/* ---------- Export und Import ---------- */
+function herunterladen(inhalt, name, typ) {
+  const url = URL.createObjectURL(new Blob([inhalt], { type: typ }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a); a.click(); setTimeout(() => a.remove(), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function jetztExportieren(knopf) {
+  knopf.disabled = true;
+  try {
+    const { ics, xlsx } = await exportSchreiben(false);
+    LS.set("exportAktuell", new Date().toISOString());
+    const tag = heute();
+    herunterladen(ics, `${tag} Rueb Kalender.ics`, ICS_TYP);
+    herunterladen(xlsx, `${tag} Rueb Aufgaben.xlsx`, XLSX_TYP);
+    status("Exportiert: im OneDrive und als Download");
+    render();
+  } catch (e) { fehler(e); } finally { knopf.disabled = false; }
+}
+async function importieren(datei) {
+  try {
+    const zeilen = await xlsxLesen(await datei.arrayBuffer(), "Aufgaben");
+    const neu = aufgabenAusZeilen(zeilen);
+    if (!neu.length) { status("Keine Aufgaben in der Datei gefunden.", true); return; }
+    const schluessel = (a) => `${a.titel.toLowerCase()}|${a.faellig}`;
+    const vorhanden = new Set(S.daten.aufgaben.map(schluessel)), ids = new Set(S.daten.aufgaben.map((a) => a.id));
+    const doppelt = neu.filter((a) => vorhanden.has(schluessel(a)) || ids.has(a.id));
+    const rein = neu.filter((a) => !doppelt.includes(a));
+    const zeilenHtml = rein.slice(0, 200).map((a) => `<tr><td>${esc(a.titel)}<small>${esc([a.bereich, a.person].filter(Boolean).join(" · "))}</small></td><td>${esc(rhythmusText(a.rhythmus))}</td><td>${datumDe(a.faellig)}</td></tr>`).join("");
+    const dlg = blattOeffnen(blattHtml("Import – Vorschau", `
+      <p class="vorschau">${rein.length} Aufgabe${rein.length === 1 ? "" : "n"} werden übernommen${doppelt.length ? `, ${doppelt.length} sind schon vorhanden und werden übersprungen` : ""}. Der Rhythmus aus dem Titel (z. B. „Jahr (jedes 2.)“) wird zur echten Wiederholung.</p>
+      <div class="tabelle-rahmen"><table class="vorschau-tabelle"><thead><tr><th>Aufgabe</th><th>Wiederholung</th><th>Fällig</th></tr></thead><tbody>${zeilenHtml}</tbody></table></div>`,
+      `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer" ${rein.length ? "" : "disabled"}>${rein.length} übernehmen</button>`, "iform"));
+    $("#iform").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await speichern((d) => { d.aufgaben.push(...rein.map((a) => ({ ...a, angelegt: new Date().toISOString(), von: wer() }))); });
+        dlg.close(); status(`${rein.length} Aufgaben importiert`); location.hash = "#aufgaben"; render();
+      } catch (err) { fehler(err); }
+    });
+  } catch (e) { fehler(e); }
+}
+
+/* ---------- Bedienung ---------- */
+function binde(main) {
+  $$("#f-person button", main).forEach((b) => b.addEventListener("click", () => { A.person = b.dataset.w; LS.set("filterPerson", A.person); render(); }));
+  $("#f-bereich", main)?.addEventListener("change", (e) => { A.bereich = e.target.value; render(); });
+  $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
+  $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });
+  $("#k-vor", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", 1).slice(0, 7); render(); });
+  $("#k-heute", main)?.addEventListener("click", () => { A.tag = heute(); A.monat = A.tag.slice(0, 7); render(); });
+  $$("[data-tag]", main).forEach((b) => b.addEventListener("click", () => { A.tag = b.dataset.tag; if (A.tag.slice(0, 7) !== A.monat) A.monat = A.tag.slice(0, 7); render(); }));
+  $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin))));
+  $$("[data-aufgabe]", main).forEach((b) => b.addEventListener("click", () => aufgabeBlatt(S.daten.aufgaben.find((a) => a.id === b.dataset.aufgabe))));
+  $$("[data-erledigt]", main).forEach((b) => b.addEventListener("click", async () => {
+    b.classList.add("an"); b.disabled = true;
+    try { await erledigen(b.dataset.erledigt); render(); } catch (e) { fehler(e); b.classList.remove("an"); b.disabled = false; }
+  }));
+  $("#m-export", main)?.addEventListener("click", (e) => jetztExportieren(e.currentTarget));
+  $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
+  $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
+  $$("#m-ich button", main).forEach((b) => b.addEventListener("click", () => { LS.set("ich", b.dataset.w); render(); }));
+  $("#m-laden", main)?.addEventListener("click", () => neuLaden());
+  $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
+  $$("#m-design button", main).forEach((b) => b.addEventListener("click", () => { LS.set("design", b.dataset.w); design(); render(); }));
+}
+$(".plus").addEventListener("click", () => (aktuellerBereich() === "aufgaben" ? aufgabeBlatt(null) : neuWahl()));
+
+/* ---------- Meldungen ---------- */
+function status(t, istFehler = false) {
+  const el = $("#meldung");
+  el.textContent = t; el.classList.toggle("fehler", istFehler); el.classList.add("an");
+  clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove("an"), istFehler ? 6000 : 2800);
+}
+function fehler(e) {
+  console.error(e);
+  if (e instanceof NichtAngemeldet) { zeigeLogin("Die Anmeldung ist abgelaufen. Bitte erneut anmelden."); return; }
+  status(e.message || String(e), true);
+}
+
+/* ---------- Darstellung ---------- */
+function design() {
+  const d = LS.get("design", "dunkel"), root = document.documentElement;
+  if (d === "dunkel") root.setAttribute("data-theme", "dark");
+  else if (d === "hell") root.setAttribute("data-theme", "light");
+  else root.removeAttribute("data-theme");
+  const dunkel = d === "dunkel" || (d === "automatisch" && matchMedia("(prefers-color-scheme: dark)").matches);
+  $('meta[name="theme-color"]').setAttribute("content", dunkel ? "#151515" : "#ffffff");
+}
+design();
+
+/* ---------- Start ---------- */
+function zeigeLogin(text) {
+  $("#stand").textContent = ""; $(".nav").hidden = true; $(".plus").hidden = true; masse();
+  $("#inhalt").innerHTML = `<div class="login">
+    <img src="icons/icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:0 auto 18px;display:block">
+    <h2>Anmelden</h2>
+    <p>${esc(text || "Mit dem Microsoft-Konto anmelden. Termine und Aufgaben liegen in eurem OneDrive.")}</p>
+    <button class="knopf primaer" id="btn-login">Mit Microsoft anmelden</button></div>`;
+  $("#btn-login").addEventListener("click", () => AUTH.anmelden());
+}
+async function neuLaden() {
+  try { await laden(); render(); }
+  catch (e) { if (e instanceof NichtAngemeldet) zeigeLogin(); else fehler(e); }
+}
+async function start() {
+  $("#stand").textContent = "Laden …";
+  try {
+    await AUTH.rueckkehr();
+    if (!LS.get("token", null)) { zeigeLogin(); return; }
+    await laden();
+    render();
+    // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
+    monatsExportFaellig().then((ja) => { if (ja) status("Monatliche Sicherung im OneDrive abgelegt"); }).catch((e) => console.warn("Monatsexport", e));
+  } catch (e) {
+    if (e instanceof NichtAngemeldet) zeigeLogin();
+    else zeigeLogin("Fehler: " + (e.message || e));
+  }
+}
+addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && S.daten && !blattOffen() && Date.now() - S.geladenUm > 60 * 1000) neuLaden();
+});
+if (!location.hash) history.replaceState(null, "", "#kalender");
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+start();

@@ -1,0 +1,240 @@
+/* Kalender – Kern ohne Oberfläche: Datum, Wiederholung, Import, Export.
+   Export: Kalender als .ics (RFC 5545, liest Outlook, Google, Apple), Aufgaben als .xlsx (Excel, Numbers, Google Tabellen).
+   Die Excel-Datei lässt sich wieder importieren – so bleibt nichts an diese App gebunden. */
+"use strict";
+
+/* ---------- Datum (immer als "JJJJ-MM-TT", gerechnet in UTC, damit keine Zeitzone verschiebt) ---------- */
+const heute = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const zuDatum = (iso) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+const zuIso = (d) => d.toISOString().slice(0, 10);
+const plusTage = (iso, n) => { const d = zuDatum(iso); d.setUTCDate(d.getUTCDate() + n); return zuIso(d); };
+const tageIm = (j, m) => new Date(Date.UTC(j, m + 1, 0)).getUTCDate(); // m: 0–11
+function plusMonate(iso, n, tag) {
+  const d = zuDatum(iso);
+  const m = d.getUTCMonth() + n, j = d.getUTCFullYear() + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+  return zuIso(new Date(Date.UTC(j, mm, Math.min(tag || d.getUTCDate(), tageIm(j, mm)))));
+}
+const datumDe = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "");
+const WT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const wochentag = (iso) => WT[zuDatum(iso).getUTCDay()];
+
+/* ---------- Wiederholung: { einheit: "tag"|"woche"|"monat"|"jahr", intervall: n } ---------- */
+const EINHEITEN = [["", "Keine"], ["tag", "Täglich"], ["woche", "Wöchentlich"], ["monat", "Monatlich"], ["jahr", "Jährlich"]];
+function rhythmusText(r) {
+  if (!r) return "einmalig";
+  const n = r.intervall || 1;
+  if (r.einheit === "monat" && n === 6) return "halbjährlich";
+  if (r.einheit === "monat" && n === 3) return "vierteljährlich";
+  const t = { tag: ["täglich", "Tage"], woche: ["wöchentlich", "Wochen"], monat: ["monatlich", "Monate"], jahr: ["jährlich", "Jahre"] }[r.einheit];
+  return !t ? "einmalig" : n === 1 ? t[0] : `alle ${n} ${t[1]}`;
+}
+function naechstes(iso, r, tag) {
+  const n = Math.max(1, r.intervall || 1);
+  if (r.einheit === "tag") return plusTage(iso, n);
+  if (r.einheit === "woche") return plusTage(iso, 7 * n);
+  if (r.einheit === "monat") return plusMonate(iso, n, tag);
+  return plusMonate(iso, 12 * n, tag);
+}
+// Nächste Fälligkeit nach dem Erledigen: ab der alten Fälligkeit weiter, bis sie nach heute liegt
+function naechsteFaelligkeit(a, h = heute()) {
+  if (!a.rhythmus || !a.faellig) return null;
+  const tag = a.rhythmus.tag || +a.faellig.slice(8, 10);
+  let f = naechstes(a.faellig, a.rhythmus, tag), i = 0;
+  while (f <= h && i++ < 5000) f = naechstes(f, a.rhythmus, tag);
+  return f;
+}
+// Alle Tage, an denen ein (wiederkehrender) Termin im Bereich [von, bis] liegt
+function vorkommen(t, von, bis) {
+  const aus = [], dauer = t.ende && t.ende > t.datum ? (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5 : 0;
+  const tag = +t.datum.slice(8, 10);
+  let d = t.datum, i = 0;
+  while (d <= bis && i++ < 5000) {
+    if (plusTage(d, dauer) >= von) aus.push(d);
+    if (!t.rhythmus) break;
+    d = naechstes(d, t.rhythmus, tag);
+  }
+  return aus.map((start) => ({ start, ende: plusTage(start, dauer) }));
+}
+
+/* ---------- Import ---------- */
+// Outlook-Titel „Jahr (jedes 2.) - Privat - Peter - TÜV Audi A3“ → Rhythmus, Bereich, Person, Titel
+const PERSONEN = ["Peter", "Jana", "Peter & Jana"];
+function outlookTitel(titel, kategorie) {
+  const teile = String(titel).split(" - ").map((t) => t.trim());
+  const r = teile.length >= 3 ? rhythmusAusWort(teile[0]) : null;
+  if (!r) return { titel: String(titel).trim(), bereich: "", person: kategorie || "", rhythmus: null };
+  const rest = teile.slice(1);
+  if (rest.length >= 3 && PERSONEN.includes(rest[1])) return { titel: rest.slice(2).join(" - "), bereich: rest[0], person: rest[1], rhythmus: r };
+  return { titel: rest.slice(1).join(" - "), bereich: rest[0], person: kategorie || "", rhythmus: r };
+}
+function rhythmusAusWort(w) {
+  const m = /^Jahr \(jedes (\d+)\.\)$/.exec(w);
+  if (m) return { einheit: "jahr", intervall: +m[1] };
+  return { Tag: { einheit: "tag", intervall: 1 }, Woche: { einheit: "woche", intervall: 1 }, Monat: { einheit: "monat", intervall: 1 },
+    Quartal: { einheit: "monat", intervall: 3 }, Halbjahr: { einheit: "monat", intervall: 6 }, Jahr: { einheit: "jahr", intervall: 1 } }[w] || null;
+}
+function datumAusZelle(w) {
+  if (w == null || w === "") return "";
+  if (typeof w === "number") return zuIso(new Date(Date.UTC(1899, 11, 30) + Math.round(w) * 864e5));
+  const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(w));
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return /^\d{4}-\d{2}-\d{2}/.test(String(w)) ? String(w).slice(0, 10) : "";
+}
+// .xlsx lesen (erstes Blatt bzw. Blatt mit Namen) → Zeilen als Objekte nach Überschrift
+async function xlsxLesen(buffer, blattName) {
+  if (!window.JSZip) await skriptLaden("lib/jszip.min.js");
+  const zip = await JSZip.loadAsync(buffer), dp = new DOMParser();
+  const xml = async (p) => { const f = zip.file(p); return f ? dp.parseFromString(await f.async("string"), "application/xml") : null; };
+  const ss = await xml("xl/sharedStrings.xml");
+  const strings = ss ? [...ss.getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent).join("")) : [];
+  const wb = await xml("xl/workbook.xml"), rels = await xml("xl/_rels/workbook.xml.rels");
+  const blaetter = [...wb.getElementsByTagName("sheet")];
+  const blatt = blaetter.find((b) => b.getAttribute("name") === blattName) || blaetter[0];
+  const rid = blatt.getAttribute("r:id") || blatt.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+  const ziel = [...rels.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === rid).getAttribute("Target").replace(/^\/?(xl\/)?/, "");
+  const doc = await xml("xl/" + ziel);
+  const spalte = (ref) => [...ref.replace(/\d+/g, "")].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const zeilen = [...doc.getElementsByTagName("row")].map((row) => {
+    const z = [];
+    for (const c of row.getElementsByTagName("c")) {
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent;
+      z[spalte(c.getAttribute("r"))] = t === "s" ? strings[+v] : t === "inlineStr" ? c.getElementsByTagName("t")[0]?.textContent : t === "str" || t === "b" ? v : v != null ? +v : "";
+    }
+    return z;
+  });
+  const kopf = (zeilen.shift() || []).map((k) => String(k ?? "").trim());
+  return zeilen.filter((z) => z.some((x) => x !== undefined && x !== "")).map((z) => Object.fromEntries(kopf.map((k, i) => [k, z[i] ?? ""])));
+}
+// Zeilen aus Outlook-Export ODER aus dem eigenen Export → Aufgaben
+function aufgabenAusZeilen(zeilen) {
+  const k = Object.keys(zeilen[0] || {});
+  if (k.includes("Titel") && k.includes("Einheit")) {
+    return zeilen.map((z) => ({
+      id: z.ID || uid(), titel: String(z.Titel), faellig: datumAusZelle(z["Fällig"]), person: z.Person || "", bereich: z.Bereich || "",
+      rhythmus: z.Einheit ? { einheit: z.Einheit, intervall: +z.Intervall || 1 } : null, notiz: z.Notiz || "",
+      erledigt: datumAusZelle(z["Erledigt am"]) || null,
+    }));
+  }
+  const betreff = k.find((x) => /betreff|subject/i.test(x)), faellig = k.find((x) => /fällig|due/i.test(x));
+  if (!betreff) throw new Error("Keine Spalte „Aufgabenbetreff“ bzw. „Titel“ gefunden.");
+  const kat = k.find((x) => /kategorie|categor/i.test(x)), stat = k.find((x) => /^status$/i.test(x)), notiz = k.find((x) => /notiz|notes|text/i.test(x));
+  return zeilen.filter((z) => z[betreff]).map((z) => ({
+    id: uid(), ...outlookTitel(z[betreff], z[kat]), faellig: datumAusZelle(z[faellig]), notiz: notiz ? String(z[notiz] || "") : "",
+    erledigt: stat && /erledigt|completed/i.test(z[stat]) ? heute() : null,
+  }));
+}
+
+/* ---------- Export: .ics ---------- */
+function icsText(d) {
+  const e = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const falten = (z) => { const b = new TextEncoder(); let aus = "", zeile = ""; for (const ch of z) { if (b.encode(zeile + ch).length > 74) { aus += zeile + "\r\n "; zeile = ""; } zeile += ch; } return aus + zeile; };
+  const tag = (iso) => iso.replace(/-/g, "");
+  const rrule = (r) => (r ? `RRULE:FREQ=${{ tag: "DAILY", woche: "WEEKLY", monat: "MONTHLY", jahr: "YEARLY" }[r.einheit]};INTERVAL=${r.intervall || 1}` : null);
+  const stempel = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const z = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rueb Verwaltung//Kalender//DE", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Rüb Kalender", "X-WR-TIMEZONE:Europe/Berlin",
+    "BEGIN:VTIMEZONE", "TZID:Europe/Berlin",
+    "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+    "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+    "END:VTIMEZONE"];
+  for (const t of d.termine) {
+    const ende = t.ende && t.ende > t.datum ? t.ende : t.datum;
+    z.push("BEGIN:VEVENT", `UID:${t.id}@rueb-kalender`, `DTSTAMP:${stempel}`, `SUMMARY:${e(t.titel)}`);
+    if (t.zeit) {
+      z.push(`DTSTART;TZID=Europe/Berlin:${tag(t.datum)}T${t.zeit.replace(":", "")}00`, `DTEND;TZID=Europe/Berlin:${tag(ende)}T${(t.zeitEnde || t.zeit).replace(":", "")}00`);
+    } else z.push(`DTSTART;VALUE=DATE:${tag(t.datum)}`, `DTEND;VALUE=DATE:${tag(plusTage(ende, 1))}`);
+    if (rrule(t.rhythmus)) z.push(rrule(t.rhythmus));
+    if (t.ort) z.push(`LOCATION:${e(t.ort)}`);
+    const notiz = [t.notiz, t.person && `Person: ${t.person}`, t.bereich && `Bereich: ${t.bereich}`].filter(Boolean).join("\n");
+    if (notiz) z.push(`DESCRIPTION:${e(notiz)}`);
+    if (t.bereich) z.push(`CATEGORIES:${e(t.bereich)}`);
+    z.push("END:VEVENT");
+  }
+  // Offene Aufgaben zusätzlich als ganztägige Einträge – so sieht man sie auch in Google oder Apple
+  for (const a of d.aufgaben.filter((x) => !x.erledigt && x.faellig)) {
+    z.push("BEGIN:VEVENT", `UID:${a.id}@rueb-aufgabe`, `DTSTAMP:${stempel}`, `SUMMARY:${e("☐ " + a.titel)}`,
+      `DTSTART;VALUE=DATE:${tag(a.faellig)}`, `DTEND;VALUE=DATE:${tag(plusTage(a.faellig, 1))}`, "TRANSP:TRANSPARENT", `CATEGORIES:Aufgabe${a.bereich ? "," + e(a.bereich) : ""}`);
+    if (rrule(a.rhythmus)) z.push(rrule(a.rhythmus));
+    const notiz = [a.notiz, a.person && `Person: ${a.person}`, a.bereich && `Bereich: ${a.bereich}`].filter(Boolean).join("\n");
+    if (notiz) z.push(`DESCRIPTION:${e(notiz)}`);
+    z.push("END:VEVENT");
+  }
+  z.push("END:VCALENDAR");
+  return z.map(falten).join("\r\n") + "\r\n";
+}
+
+/* ---------- Export: .xlsx (ohne Vorlage, mit JSZip) ---------- */
+function skriptLaden(src) {
+  return new Promise((ok, nein) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => nein(new Error("Bibliothek nicht erreichbar – Internetverbindung prüfen"));
+    document.head.append(s);
+  });
+}
+async function xlsxErzeugen(blaetter) {
+  if (!window.JSZip) await skriptLaden("lib/jszip.min.js");
+  const x = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  const ref = (i, r) => { let s = "", n = i + 1; while (n) { s = String.fromCharCode(65 + ((n - 1) % 26)) + s; n = Math.floor((n - 1) / 26); } return s + r; };
+  const zelle = (w, typ, r, i) => {
+    if (w === null || w === undefined || w === "") return "";
+    if (typ === "datum" && /^\d{4}-\d{2}-\d{2}$/.test(w)) return `<c r="${ref(i, r)}" s="1"><v>${(zuDatum(w) - Date.UTC(1899, 11, 30)) / 864e5}</v></c>`;
+    if (typ === "zahl" && w !== "") return `<c r="${ref(i, r)}"><v>${+w}</v></c>`;
+    return `<c r="${ref(i, r)}" t="inlineStr"><is><t xml:space="preserve">${x(w)}</t></is></c>`;
+  };
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${blaetter.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
+  zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${blaetter.map((b, i) => `<sheet name="${x(b.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${blaetter.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${blaetter.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+  zip.file("xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  blaetter.forEach((b, i) => {
+    const kopf = `<row r="1">${b.spalten.map((s, j) => `<c r="${ref(j, 1)}" s="2" t="inlineStr"><is><t>${x(s.titel)}</t></is></c>`).join("")}</row>`;
+    const zeilen = b.zeilen.map((z, r) => `<row r="${r + 2}">${z.map((w, j) => zelle(w, b.spalten[j].typ, r + 2, j)).join("")}</row>`).join("");
+    const breiten = `<cols>${b.spalten.map((s, j) => `<col min="${j + 1}" max="${j + 1}" width="${s.breite || 14}" customWidth="1"/>`).join("")}</cols>`;
+    const filter = b.zeilen.length ? `<autoFilter ref="A1:${ref(b.spalten.length - 1, b.zeilen.length + 1)}"/>` : "";
+    zip.file(`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${breiten}<sheetData>${kopf}${zeilen}</sheetData>${filter}</worksheet>`);
+  });
+  return zip.generateAsync({ type: "uint8array" });
+}
+function exportBlaetter(d) {
+  const sp = (titel, breite, typ = "text") => ({ titel, breite, typ });
+  const offen = d.aufgaben.filter((a) => !a.erledigt).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999"));
+  const fertig = d.aufgaben.filter((a) => a.erledigt);
+  const aufgabeZeile = (a) => [a.titel, a.faellig, a.person, a.bereich, rhythmusText(a.rhythmus), a.rhythmus?.einheit || "", a.rhythmus ? a.rhythmus.intervall || 1 : "", a.notiz, a.erledigt || "", a.id];
+  const aufgabeSpalten = [sp("Titel", 50), sp("Fällig", 12, "datum"), sp("Person", 12), sp("Bereich", 18), sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Erledigt am", 12, "datum"), sp("ID", 16)];
+  return [
+    { name: "Aufgaben", spalten: aufgabeSpalten, zeilen: [...offen, ...fertig].map(aufgabeZeile) },
+    { name: "Termine", spalten: [sp("Titel", 40), sp("Datum", 12, "datum"), sp("Von", 8), sp("Bis", 8), sp("Ende", 12, "datum"), sp("Wiederholung", 16), sp("Ort", 24), sp("Person", 12), sp("Bereich", 18), sp("Notiz", 40), sp("ID", 16)],
+      zeilen: [...d.termine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => [t.titel, t.datum, t.zeit || "", t.zeitEnde || "", t.ende || "", rhythmusText(t.rhythmus), t.ort, t.person, t.bereich, t.notiz, t.id]) },
+    { name: "Erledigt (Verlauf)", spalten: [sp("Titel", 50), sp("War fällig", 12, "datum"), sp("Erledigt am", 12, "datum"), sp("Von", 16)],
+      zeilen: [...(d.verlauf || [])].reverse().map((v) => [v.titel, v.faellig, v.am, v.wer || ""]) },
+  ];
+}
+const XLSX_TYP = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ICS_TYP = "text/calendar";
+
+/* ---------- Export ins OneDrive: „aktuell“ nach jeder Änderung, Archiv einmal pro Monat ---------- */
+async function exportSchreiben(archiv = false) {
+  const d = S.daten, monat = heute().slice(0, 7);
+  const ics = icsText(d), xlsx = await xlsxErzeugen(exportBlaetter(d));
+  await OD.ordnerSicher(archiv ? CFG.archiv : CFG.export);
+  if (archiv) {
+    await OD.dateiSchreiben(`${CFG.archiv}/${monat} Kalender.ics`, ics, ICS_TYP);
+    await OD.dateiSchreiben(`${CFG.archiv}/${monat} Aufgaben.xlsx`, xlsx, XLSX_TYP);
+  }
+  await OD.dateiSchreiben(`${CFG.export}/Kalender aktuell.ics`, ics, ICS_TYP);
+  await OD.dateiSchreiben(`${CFG.export}/Aufgaben aktuell.xlsx`, xlsx, XLSX_TYP);
+  return { ics, xlsx };
+}
+let exportTimer = null;
+function exportBald() {
+  clearTimeout(exportTimer);
+  exportTimer = setTimeout(() => exportSchreiben(false).then(() => LS.set("exportAktuell", new Date().toISOString())).catch((e) => console.warn("Export", e)), 4000);
+}
+async function monatsExportFaellig() {
+  const monat = heute().slice(0, 7);
+  if (S.daten.export?.monat === monat) return false;
+  await exportSchreiben(true);
+  await speichern((d) => { d.export = { monat, zeit: new Date().toISOString() }; });
+  return true;
+}
