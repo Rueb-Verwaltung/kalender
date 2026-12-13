@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.7";
+const VERSION = "1.8";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -17,7 +17,31 @@ const ic = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden
 const BEREICHE = [["kalender", "Kalender"], ["aufgaben", "Aufgaben"], ["mehr", "Mehr"]];
 const aktuellerBereich = () => { const h = location.hash.slice(1); return BEREICHE.some(([x]) => x === h) ? h : "kalender"; };
 const konto = () => LS.get("konto", null);
-const wer = () => "";   // gemeinsames Konto: keine Trennung nach Person, Kennzeichnung über das Feld „Person“
+// Gemeinsames Microsoft-Konto: wer am Gerät sitzt, wird einmal pro Gerät gewählt (für „von“, Kommentare, Meldungen)
+const ICH = ["Peter", "Jana"];
+const wer = () => LS.get("ich", "");
+function ichWaehlen(danach) {
+  const dlg = blattOeffnen(blattHtml("Wer nutzt dieses Gerät?",
+    `<p class="vorschau" style="margin:0 4px 12px">Damit Kommentare und Meldungen den richtigen Absender tragen. Ändern unter Mehr → Dieses Gerät.</p>
+     <div class="typ-wahl">${ICH.map((p) => `<button type="button" class="knopf" data-ich="${p}"><i class="t-punkt" style="--pf:${personFlaeche(p)}"></i>${p}</button>`).join("")}</div>`,
+    `<button type="button" class="knopf" data-zu>Später</button>`, "ichform"), { dlg: $("#dlg2"), klein: true });
+  $$("[data-ich]", dlg).forEach((b) => b.addEventListener("click", () => { LS.set("ich", b.dataset.ich); dlg.close(); render(); if (danach) danach(); }));
+}
+// Wer soll von einem Eintrag erfahren? Ersteller und Zuständige, ohne mich selbst
+function beteiligte(x) {
+  const p = x.person === "Peter & Jana" || x.person === "Familie" ? ICH : ICH.includes(x.person) ? [x.person] : [];
+  return [...new Set([x.von, ...p].filter((n) => ICH.includes(n) && n !== wer()))];
+}
+// Meldung als eigene Datei; der Flow „Rüb Mitteilungen“ schickt sie aufs Handy und löscht sie danach
+async function melden(an, text) {
+  if (!CFG.meldungen || !an.length) return;
+  try {
+    await OD.ordnerSicher(CFG.meldungen);
+    const name = `${new Date().toISOString().replace(/[:.]/g, "-")} ${uid()}.json`;
+    await OD.dateiSchreiben(`${CFG.meldungen}/${name}`, JSON.stringify({ format: "rueb-meldung", version: 1, an: an.join(" & "), von: wer() || "?",
+      text, link: "https://rueb-verwaltung.github.io/kalender/", zeit: new Date().toISOString() }), "application/json");
+  } catch (e) { console.warn("Meldung", e); }
+}
 
 // Ansicht-Zustand (nur auf diesem Gerät)
 const A = { monat: heute().slice(0, 7), tag: heute(), bereich: "", suche: "" };
@@ -61,7 +85,8 @@ function standAktuell() {
 // Kennzeichnung: Farbstreifen (Bereich) und Kürzel (Person)
 const farbStil = (x) => `style="--pf:${eintragFlaeche(x)}"`;
 // Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
-const etiketten = (art, bereich, person, titel) => `<span class="etiketten">${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
+const extraEtiketten = (x) => `${x.von && x.von !== wer() && x.von !== x.person ? `<span class="chip">von ${esc(x.von)}</span>` : ""}${x.kommentare?.length ? `<span class="chip">${x.kommentare.length} Kommentar${x.kommentare.length === 1 ? "" : "e"}</span>` : ""}`;
+const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">${x ? extraEtiketten(x) : ""}${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
   const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
   const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
@@ -111,7 +136,7 @@ function terminZeile(t, start) {
   return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
     <span class="z-zeit"><i class="t-punkt" aria-hidden="true"></i>${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
-    <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel)}</span></span>
+    <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel, t)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 function aufgabeZeile(a, opt) {
@@ -120,7 +145,7 @@ function aufgabeZeile(a, opt) {
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -162,6 +187,9 @@ function viewMehr() {
   <div class="gruppe"><h2>Daten</h2>
     <div class="eintrag"><span class="e-text">Datei im OneDrive<span class="e-sub">${esc(CFG.datei)} · ${d.termine.length} Termine, ${d.aufgaben.length} Aufgaben</span></span></div>
     <button class="eintrag" id="m-laden"><span class="e-text">Neu laden</span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Dieses Gerät</h2>
+    <div class="seg-feld"><span class="lbl">Wer nutzt dieses Gerät? (Absender für Kommentare und Meldungen)</span><div class="segment" id="m-ich">${ICH.map((p) => `<button type="button" data-w="${p}" aria-pressed="${wer() === p}">${p}</button>`).join("")}</div></div>
   </div>
   <div class="gruppe"><h2>Darstellung</h2>
     <div class="seg-feld"><div class="segment" id="m-design">${[["dunkel", "Dunkel"], ["hell", "Hell"], ["automatisch", "Wie System"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${LS.get("design", "dunkel") === w}">${t}</button>`).join("")}</div></div>
@@ -244,11 +272,13 @@ function eintragBlatt(x, istAufgabe = true) {
       <div class="feld block"><label for="e-notiz">Notiz</label><textarea id="e-notiz" rows="3">${esc(x.notiz || "")}</textarea></div>
     </details>${bereichListe()}
     ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
+    ${!neu ? kommentarHtml(x) : ""}
     ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
     `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="e-loeschen">Löschen</button>`}
      ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
      <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
+  if (!neu) kommentarBinden(dlg, x, istAufgabe);
   const haken = $("#e-haken", dlg);
   let hakenGesetzt = !neu;
   const anpassen = () => {
@@ -318,10 +348,40 @@ function eintragBlatt(x, istAufgabe = true) {
     try {
       await speichern((d) => ablegen(d, w));
       dlg.close();
+      if (neu || w.person !== x.person) {
+        const an = beteiligte({ von: neu ? wer() : x.von, person: w.person });
+        const wann = w.datum ? ` · ${wochentag(w.datum)} ${datumDe(w.datum)}${w.zeit ? " " + w.zeit : ""}` : "";
+        melden(an, `${w.mitHaken ? "Neue Aufgabe" : "Neuer Termin"} von ${wer() || "?"}: ${w.titel}${wann}`);
+      }
       if (w.datum && aktuellerBereich() === "kalender") { A.tag = w.datum; A.monat = w.datum.slice(0, 7); }
       status(w.mitHaken ? "Gesichert · bleibt, bis abgehakt" : "Gesichert");
       render();
     } catch (err) { fehler(err); }
+  });
+}
+function kommentarHtml(x) {
+  const k = x.kommentare || [];
+  return `<div class="gruppen-titel">Kommentare</div>
+    <div class="feldgruppe kommentare">
+      ${k.map((c) => `<div class="kommentar"><span class="k-kopf"><i class="t-punkt" style="--pf:${personFlaeche(c.von)}"></i>${esc(c.von || "?")} · ${esc(new Date(c.am).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}
+      <div class="kommentar-neu"><textarea id="k-text" rows="2" placeholder="${wer() ? "Kommentar schreiben" : "Kommentar (vorher unter Mehr wählen, wer Sie sind)"}"></textarea>
+      <button type="button" class="knopf knopf-klein" id="k-senden">Senden</button></div>
+    </div>`;
+}
+function kommentarBinden(dlg, x, istAufgabe) {
+  $("#k-senden", dlg).addEventListener("click", async () => {
+    const text = $("#k-text", dlg).value.trim();
+    if (!text) return;
+    if (!wer()) { ichWaehlen(); return; }
+    const c = { von: wer(), am: new Date().toISOString(), text };
+    try {
+      await speichern((d) => { const y = (istAufgabe ? d.aufgaben : d.termine).find((z) => z.id === x.id); if (y) (y.kommentare = y.kommentare || []).push(c); });
+      x.kommentare = [...(x.kommentare || []), c];
+      $(".kommentare", dlg).outerHTML = kommentarHtml(x).replace(/^[\s\S]*?(<div class="feldgruppe kommentare">)/, "$1");
+      kommentarBinden(dlg, x, istAufgabe);
+      melden(beteiligte(x), `${wer()} zu „${x.titel}“: ${text}`);
+      render();
+    } catch (e) { fehler(e); }
   });
 }
 function verlaufHtml(id) {
@@ -331,11 +391,11 @@ function verlaufHtml(id) {
 
 // Erledigen: wiederkehrend → nächste Fälligkeit, sonst als erledigt markieren. Jede Erledigung landet im Verlauf.
 async function erledigen(id) {
-  let alt = null;
+  let alt = null, eintrag = null;
   const naechste = await speichern((d) => {
     const a = d.aufgaben.find((x) => x.id === id);
     if (!a || a.erledigt) return undefined;
-    alt = { faellig: a.faellig, erledigt: a.erledigt };
+    alt = { faellig: a.faellig, erledigt: a.erledigt }; eintrag = { titel: a.titel, von: a.von, person: a.person };
     d.verlauf = d.verlauf || [];
     d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer() });
     if (d.verlauf.length > 3000) d.verlauf = d.verlauf.slice(-3000);
@@ -344,6 +404,7 @@ async function erledigen(id) {
     a.erledigt = heute();
     return null;
   });
+  if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`);
   status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
     alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt) });
 }
@@ -423,6 +484,7 @@ function binde(main) {
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
   $("#m-laden", main)?.addEventListener("click", () => neuLaden());
   $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
+  $$("#m-ich button", main).forEach((b) => b.addEventListener("click", () => { LS.set("ich", b.dataset.w); render(); }));
   $$("#m-design button", main).forEach((b) => b.addEventListener("click", () => { LS.set("design", b.dataset.w); design(); render(); }));
 }
 $(".plus").addEventListener("click", () => eintragBlatt(null, true));
@@ -473,6 +535,7 @@ async function start() {
     if (!LS.get("token", null)) { zeigeLogin(); return; }
     await laden();
     render();
+    if (!wer()) ichWaehlen();
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
       if (ja) status("Monatliche Sicherung im OneDrive abgelegt");
