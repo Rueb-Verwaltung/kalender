@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.9";
+const VERSION = "2.0";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -259,6 +259,20 @@ function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (
    Mit Haken: gespeichert als Aufgabe (bleibt überfällig stehen). Ohne Haken: als Termin (verschwindet nach dem Tag).
    Die Datei behält beide Listen; so bleiben ältere Versionen, Excel-Sicherung und Rückimport gültig. */
 const OHNE_HAKEN = /geburtstag|feiertag|urlaub|ferien|namenstag|jahrestag|hochzeitstag/i;
+// Spracheingabe über die Spracherkennung des Browsers (Chrome: Google-Spracherkennung). Ohne sie: Mikrofon der Tastatur.
+const SPRACHE = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIKRO_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v3.5M9 20.5h6"/></svg>`;
+let blattAutoSprechen = false;
+function zuhoeren(feld, fertig, knopf) {
+  if (!SPRACHE) return;
+  if (zuhoeren.r) { zuhoeren.r.stop(); return; }
+  const r = new SPRACHE();
+  r.lang = "de-DE"; r.interimResults = true; r.continuous = false;
+  r.onresult = (e) => { feld.value = [...e.results].map((x) => x[0].transcript).join(" "); fertig(); };
+  r.onerror = (e) => { if (e.error === "not-allowed") status("Mikrofon nicht erlaubt. In den Browser-Einstellungen für diese Seite freigeben.", true); else if (e.error !== "no-speech" && e.error !== "aborted") status("Spracherkennung: " + e.error, true); };
+  r.onend = () => { zuhoeren.r = null; knopf?.classList.remove("an"); };
+  try { r.start(); zuhoeren.r = r; knopf?.classList.add("an"); } catch { zuhoeren.r = null; }
+}
 const terminBlatt = (t) => eintragBlatt(t, false);
 const aufgabeBlatt = (a) => eintragBlatt(a, true);
 function eintragBlatt(x, istAufgabe = true) {
@@ -268,6 +282,10 @@ function eintragBlatt(x, istAufgabe = true) {
   const datum = istAufgabe ? x.faellig || (neu ? tagVorschlag : "") : x.datum;
   const mehrOffen = !!(x.ort || x.notiz || x.ende || (x.erinnern != null && x.erinnern !== ""));
   const dlg = blattOeffnen(blattHtml(neu ? "Neuer Eintrag" : istAufgabe ? "Aufgabe" : "Termin", `
+    ${neu ? `<div class="schnell">
+      <input id="e-schnell" placeholder="Sagen oder schreiben: „Morgen 10 Uhr Zahnarzt für Jana“" autocomplete="off" enterkeyhint="done">
+      ${SPRACHE ? `<button type="button" class="mikro" id="e-mikro" aria-label="Sprechen">${MIKRO_SVG}</button>` : ""}
+    </div>` : ""}
     <div class="feldgruppe">
       ${feld("e-titel", "Was?", x.titel, 'required enterkeyhint="next"')}
       <div class="feld"><label for="e-datum">Datum</label><input type="date" id="e-datum" value="${esc(datum || "")}"></div>
@@ -312,6 +330,24 @@ function eintragBlatt(x, istAufgabe = true) {
   haken.addEventListener("change", () => { hakenGesetzt = true; anpassen(); });
   $("#e-von", dlg).addEventListener("input", anpassen);
   anpassen();
+  // Schnelleingabe: Satz zerlegen und Felder füllen (alles im Gerät)
+  const schnell = $("#e-schnell", dlg);
+  if (schnell) {
+    const fuellen = () => {
+      const r = schnellLesen(schnell.value);
+      const titel = $("#e-titel", dlg); titel.value = r.titel; titel.dispatchEvent(new Event("input"));
+      if (r.datum) $("#e-datum", dlg).value = r.datum;
+      $("#e-von", dlg).value = r.zeit; $("#e-bis", dlg).value = r.zeitEnde;
+      if (r.person) $("#e-person", dlg).value = r.person;
+      $("#r-einheit", dlg).value = r.rhythmus?.einheit || ""; $("#r-n", dlg).value = r.rhythmus?.intervall || 1;
+      $("#r-n-feld", dlg).hidden = !r.rhythmus;
+      anpassen();
+    };
+    schnell.addEventListener("input", fuellen);
+    schnell.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); schnell.blur(); } });
+    $("#e-mikro", dlg)?.addEventListener("click", () => zuhoeren(schnell, fuellen, $("#e-mikro", dlg)));
+    if (blattAutoSprechen) { blattAutoSprechen = false; schnell.focus(); if (SPRACHE) zuhoeren(schnell, fuellen, $("#e-mikro", dlg)); }
+  }
   const werte = () => {
     const zeit = $("#e-von", dlg).value;
     const er = $("#e-erinnern", dlg).value;
@@ -552,7 +588,8 @@ async function start() {
     await AUTH.rueckkehr();
     if (!LS.get("token", null)) { zeigeLogin(); return; }
     await laden();
-    render();
+    if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
+    else render();
     if (!wer()) ichWaehlen();
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {

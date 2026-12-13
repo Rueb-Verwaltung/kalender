@@ -529,3 +529,14 @@ a.zeile { color: inherit; text-decoration: none; }
 .t-punkt.fest { background: transparent; box-shadow: inset 0 0 0 1.5px var(--p-ohne); }
 .fest-zeile .zeile { cursor: default; }
 a.zeile { color: inherit; text-decoration: none; }
+
+/* Schnelleingabe mit Mikrofon */
+.schnell { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; padding: 6px 6px 6px 14px;
+  background: var(--flaeche); border: 1.5px solid var(--akzent); border-radius: var(--r); }
+.schnell input { flex: 1; min-width: 0; min-height: 44px; background: none; border: 0; font-size: 16px; color: var(--text); }
+.schnell input:focus { outline: none; }
+.mikro { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--akzent); color: var(--grund); display: grid; place-items: center; cursor: pointer; }
+.mikro svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.mikro.an { background: var(--marke); animation: puls 1.2s ease-in-out infinite; }
+@keyframes puls { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .mikro.an { animation: none; } }

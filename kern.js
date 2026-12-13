@@ -342,3 +342,72 @@ async function monatsExportFaellig() {
   await speichern((d) => { d.export = { monat, zeit: new Date().toISOString() }; });
   return true;
 }
+
+
+/* ---------- Schnelleingabe: ein Satz → Eintrag (läuft nur im Gerät, ohne KI-Dienst) ----------
+   Beispiele: „Morgen 10 Uhr Zahnarzt für Jana“, „Freitag 15:30 bis 16 Uhr Elterngespräch“,
+   „jeden Montag Müll rausstellen“, „am 3. Januar Geburtstag Oma“, „in 2 Wochen TÜV Audi“. */
+const ZAHLWORT = { ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12 };
+const WOCHENTAGE = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
+const MONATSNAMEN = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+function schnellLesen(text, h = heute()) {
+  const aus = { titel: "", datum: "", zeit: "", zeitEnde: "", person: "", rhythmus: null };
+  let t = " " + String(text || "").replace(/\s+/g, " ").trim() + " ";
+  const weg = (re, fn) => { const m = re.exec(t); if (!m) return false; if (fn) fn(m); t = t.slice(0, m.index) + " " + t.slice(m.index + m[0].length); return true; };
+  const zahl = (w) => (/^\d+$/.test(w) ? +w : ZAHLWORT[w.toLowerCase()] || 0);
+  const ZW = "(\\d{1,2}|ein|eins|eine|einen|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)";
+  const hh = (n) => String(n).padStart(2, "0");
+  // Füllwörter
+  weg(/\s(bitte\s)?(trag(e)?\s(mir\s)?(bitte\s)?(ein|einen termin ein)|eintragen|neuer eintrag|neuer termin|neue aufgabe|erinnere mich( bitte)?( daran| an)?|denk(e)? an)\s/i);
+  // Person
+  weg(/\sfür\s(peter und jana|jana und peter|uns beide|beide|uns)\s/i, () => { aus.person = "Peter & Jana"; });
+  weg(/\sfür\s(die\s)?(ganze\s)?familie\s/i, () => { aus.person = "Familie"; });
+  weg(/\sfür\s(die\s)?kinder\s/i, () => { aus.person = "Kinder"; });
+  weg(/\sfür\s(peter|jana)\s/i, (m) => { aus.person = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); });
+  // Wiederholung
+  weg(/\s(jeden tag|täglich)\s/i, () => { aus.rhythmus = { einheit: "tag", intervall: 1 }; });
+  weg(new RegExp(`\\salle\\s${ZW}\\s(tage|wochen|monate|jahre)\\s`, "i"), (m) => { aus.rhythmus = { einheit: { tage: "tag", wochen: "woche", monate: "monat", jahre: "jahr" }[m[2].toLowerCase()], intervall: zahl(m[1]) || 1 }; });
+  weg(/\s(jede woche|wöchentlich)\s/i, () => { aus.rhythmus = { einheit: "woche", intervall: 1 }; });
+  weg(/\s(jeden monat|monatlich)\s/i, () => { aus.rhythmus = { einheit: "monat", intervall: 1 }; });
+  weg(/\s(jedes jahr|jährlich)\s/i, () => { aus.rhythmus = { einheit: "jahr", intervall: 1 }; });
+  const naechsterWt = (i, auchHeute) => { const d = zuDatum(h).getUTCDay(); let n = (i - d + 7) % 7; if (!n && !auchHeute) n = 7; return plusTage(h, n); };
+  weg(/\sjeden\s(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i, (m) => { aus.rhythmus = { einheit: "woche", intervall: 1 }; aus.datum = naechsterWt(WOCHENTAGE.indexOf(m[1].toLowerCase()), true); });
+  // Datum
+  if (!aus.datum) {
+    weg(/\s(heute)\s/i, () => { aus.datum = h; }) ||
+    weg(/\s(übermorgen)\s/i, () => { aus.datum = plusTage(h, 2); }) ||
+    weg(/\s(morgen)\s/i, () => { aus.datum = plusTage(h, 1); }) ||
+    weg(new RegExp(`\\sin\\s${ZW}\\s(tag|tagen|woche|wochen|monat|monaten)\\s`, "i"), (m) => {
+      const n = zahl(m[1]) || 1, e = m[2].toLowerCase();
+      aus.datum = e.startsWith("tag") ? plusTage(h, n) : e.startsWith("woche") ? plusTage(h, 7 * n) : plusMonate(h, n);
+    }) ||
+    weg(/\s(am\s)?(\d{1,2})\.\s?(\d{1,2})\.(\s?(\d{2,4}))?\s/i, (m) => {
+      const j = m[5] ? (m[5].length === 2 ? 2000 + +m[5] : +m[5]) : +h.slice(0, 4);
+      let d = `${j}-${hh(m[3])}-${hh(m[2])}`; if (!m[5] && d < h) d = `${j + 1}${d.slice(4)}`; aus.datum = d;
+    }) ||
+    weg(new RegExp(`\\s(am\\s)?(\\d{1,2})\\.?\\s(${MONATSNAMEN.join("|")})(\\s(\\d{4}))?\\s`, "i"), (m) => {
+      const j = m[5] ? +m[5] : +h.slice(0, 4);
+      let d = `${j}-${hh(MONATSNAMEN.indexOf(m[3].toLowerCase()) + 1)}-${hh(m[2])}`; if (!m[5] && d < h) d = `${j + 1}${d.slice(4)}`; aus.datum = d;
+    }) ||
+    weg(/\s(am\s|nächsten\s|nächster\s|kommenden\s|diesen\s)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i, (m) => { aus.datum = naechsterWt(WOCHENTAGE.indexOf(m[2].toLowerCase()), false); });
+  }
+  // Uhrzeit
+  let tageszeit = "";
+  weg(/\s(morgens|vormittags|mittags|nachmittags|abends|nachts)\s/i, (m) => { tageszeit = m[1].toLowerCase(); });
+  const uhr = (s, m = 0) => {
+    let st = zahl(s);
+    if (["nachmittags", "abends", "nachts"].includes(tageszeit) && st < 12) st += 12;
+    return st > 23 || m > 59 ? "" : `${hh(st)}:${hh(m)}`;
+  };
+  weg(new RegExp(`\\s(von\\s|um\\s|ab\\s)?(\\d{1,2})[:.](\\d{2})(\\suhr)?\\s(bis\\s(\\d{1,2})([:.](\\d{2}))?(\\suhr)?\\s)?`, "i"), (m) => { aus.zeit = uhr(m[2], +m[3]); if (m[6]) aus.zeitEnde = uhr(m[6], +(m[8] || 0)); }) ||
+  weg(new RegExp(`\\s(von|um)\\s${ZW}\\sbis\\s${ZW}(\\suhr)?\\s`, "i"), (m) => { aus.zeit = uhr(m[2]); aus.zeitEnde = uhr(m[3]); }) ||
+  weg(new RegExp(`\\s(von\\s|um\\s|ab\\s)?${ZW}\\suhr(\\s(\\d{1,2}))?\\s(bis\\s${ZW}(\\suhr)?(\\s(\\d{1,2}))?\\s)?`, "i"), (m) => { aus.zeit = uhr(m[2], +(m[4] || 0)); if (m[6]) aus.zeitEnde = uhr(m[6], +(m[9] || 0)); }) ||
+  weg(new RegExp(`\\sum\\s${ZW}\\s`, "i"), (m) => { aus.zeit = uhr(m[1]); }) ||
+  weg(new RegExp(`\\s(um\\s)?halb\\s${ZW}\\s`, "i"), (m) => { let st = (zahl(m[2]) || 1) - 1; if (st < 7 && tageszeit !== "morgens") st += 12; aus.zeit = `${hh(st)}:30`; });
+  if (aus.zeitEnde && aus.zeit && aus.zeitEnde < aus.zeit && +aus.zeitEnde.slice(0, 2) < 12) aus.zeitEnde = `${hh(+aus.zeitEnde.slice(0, 2) + 12)}${aus.zeitEnde.slice(2)}`;
+  // Titel: Rest, ohne lose Verbindungswörter am Rand
+  let rest = t.replace(/\s+/g, " ").trim().replace(/^(am|um|an|ein|einen|den|der|die|das|und|,|-)\s+/i, "").replace(/\s+(am|um|an|und|,|-)$/i, "").trim();
+  rest = rest.replace(/[.!?]+$/, "");
+  aus.titel = rest ? rest[0].toUpperCase() + rest.slice(1) : "";
+  return aus;
+}
