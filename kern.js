@@ -57,6 +57,21 @@ function vorkommen(t, von, bis) {
   return aus.map((start) => ({ start, ende: plusTage(start, dauer) }));
 }
 
+/* ---------- Kennzeichnung: Farbe je Bereich, Kürzel je Person ---------- */
+const FARBEN = ["#5b9cf5", "#4cc38a", "#e5b84b", "#f08c4a", "#a78bfa", "#3cc7c7", "#f07fb0", "#9a9a9a"];
+const FARB_REGELN = [
+  [/privat/i, "#5b9cf5"], [/allgemein/i, "#9a9a9a"], [/eltern/i, "#e5b84b"], [/verwaltung/i, "#3cc7c7"],
+  [/immobil|pestalozzi|vermiet|mieter|wohnung/i, "#4cc38a"], [/bau|stockach/i, "#f08c4a"],
+  [/finanz|bank|krypto|steuer|depot/i, "#a78bfa"],
+];
+function bereichFarbe(bereich) {
+  if (!bereich) return "#9a9a9a";
+  for (const [re, f] of FARB_REGELN) if (re.test(bereich)) return f;
+  let h = 0; for (const c of bereich) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return FARBEN[h % FARBEN.length];
+}
+function personKurz(p) { return p === "Peter & Jana" ? "P+J" : p === "Peter" ? "P" : p === "Jana" ? "J" : ""; }
+
 /* ---------- Import ---------- */
 // Outlook-Titel „Jahr (jedes 2.) - Privat - Peter - TÜV Audi A3“ → Rhythmus, Bereich, Person, Titel
 const PERSONEN = ["Peter", "Jana", "Peter & Jana"];
@@ -234,10 +249,10 @@ function cockpitDaten(d = S.daten) {
   const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
   for (const a of d.aufgaben) {
     if (a.erledigt || !a.faellig || a.faellig > bis) continue;
-    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: bereichFarbe(a.bereich), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
   }
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
-    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", ueberfaellig: false });
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: bereichFarbe(t.bereich), ueberfaellig: false });
   }
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
