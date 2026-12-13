@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.0";
+const VERSION = "2.1";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -71,7 +71,7 @@ function render() {
   $(".nav").hidden = false;
   $(".plus").hidden = b === "mehr";
   const main = $("#inhalt");
-  main.innerHTML = b === "kalender" ? viewKalender() : b === "aufgaben" ? viewAufgaben() : viewMehr();
+  main.innerHTML = (b === "mehr" ? "" : vorschlagKarten()) + (b === "kalender" ? viewKalender() : b === "aufgaben" ? viewAufgaben() : viewMehr());
   binde(main);
   standAktuell();
   masse();
@@ -520,7 +520,36 @@ async function importieren(datei) {
 }
 
 /* ---------- Bedienung ---------- */
+/* ---------- Vorschläge (Post → Aufgabe, Claude) ---------- */
+const kurzDatum = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : "");
+function vorschlagKarten() {
+  return (S.vorschlaege || []).map((v) => `<div class="karte vorschlag">
+    <div class="karte-kopf"><h2>Vorschlag${v.von ? " von " + esc(v.von) : ""}</h2><span class="neben">${v.eintraege.length}</span></div>
+    ${v.titel ? `<p class="hinweis" style="margin:0 0 8px">${esc(v.titel)}</p>` : ""}
+    <ul class="vorschau-liste">${v.eintraege.slice(0, 8).map((e) => `<li>${esc(e.titel)}${e.datum ? ` · ${kurzDatum(e.datum)}` : ""}${e.zeit ? ` ${esc(e.zeit)}` : ""}${e.person ? ` · ${esc(e.person)}` : ""}</li>`).join("")}</ul>
+    <div class="knopf-reihe"><button type="button" class="knopf" data-vs-weg="${esc(v.datei)}">Verwerfen</button><button type="button" class="knopf primaer" data-vs-ok="${esc(v.datei)}">Übernehmen</button></div></div>`).join("");
+}
+async function vorschlagErledigen(datei, uebernehmen) {
+  const v = (S.vorschlaege || []).find((x) => x.datei === datei);
+  if (!v) return;
+  try {
+    if (uebernehmen) await speichern((d) => {
+      for (const e of v.eintraege) {
+        const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
+        if (e.mitHaken === false && e.datum) d.termine.push({ ...basis, datum: e.datum, ende: "" });
+        else d.aufgaben.push({ ...basis, faellig: e.datum || "", erledigt: null });
+      }
+    });
+    await OD.loeschen(`${CFG.eingang}/${datei}`).catch(() => {});
+    S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
+    status(uebernehmen ? `${v.eintraege.length} übernommen` : "Vorschlag verworfen");
+    render();
+  } catch (e) { fehler(e); }
+}
+
 function binde(main) {
+  $$("[data-vs-ok]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsOk, true)));
+  $$("[data-vs-weg]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsWeg, false)));
   $("#f-bereich", main)?.addEventListener("change", (e) => { A.bereich = e.target.value; render(); });
   $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
   $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });

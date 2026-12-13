@@ -540,3 +540,9 @@ a.zeile { color: inherit; text-decoration: none; }
 .mikro.an { background: var(--marke); animation: puls 1.2s ease-in-out infinite; }
 @keyframes puls { 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .mikro.an { animation: none; } }
+
+/* Vorschläge */
+.vorschlag { border: 1px solid var(--marke, #6aa0ff); }
+.vorschau-liste { margin: 0 0 12px; padding-left: 20px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.knopf-reihe { display: flex; gap: 8px; }
+.knopf-reihe .knopf { flex: 1 1 0; }

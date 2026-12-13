@@ -125,6 +125,8 @@ const OD = {
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
     return m.eTag;
   },
+  async loeschen(pfad) { return graph(pfadUrl(pfad), { method: "DELETE" }); },
+  async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=name,file,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },
   // Datei schreiben (überschreibt); bis 4 MB
   async dateiSchreiben(pfad, inhalt, typ) {
     return graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: inhalt, headers: { "Content-Type": typ } });
@@ -140,6 +142,7 @@ async function laden() {
   S.daten = { ...leer(), ...(j?.daten || {}) };
   S.etag = j?.etag || null;
   S.geladenUm = Date.now();
+  try { S.vorschlaege = await vorschlaegeLesen(); } catch (e) { console.warn("Eingang", e); S.vorschlaege = S.vorschlaege || []; }
   try { S.wv = await wiedervorlagenLesen(); } catch (e) { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }
 }
 

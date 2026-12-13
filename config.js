@@ -10,5 +10,6 @@ window.KAL_CONFIG = {
   archiv: "Kalender App/Export/Archiv",         // eine Sicherung pro Monat
   cockpit: "Rüb Cockpit/kalender.json",         // Übergabe an die Tagesansicht der Startseite
   wiedervorlage: "Wiedervorlage",                // Ordner „JJJJ-MM-TT Titel“ erscheinen als Wiedervorlage (nur lesen)
-  meldungen: "Rüb Cockpit/Meldungen",           // eine Datei je Meldung; Power Automate schickt sie als Push und löscht sie
+  meldungen: "Rüb Cockpit/Meldungen",
+  eingang: "Kalender App/Eingang",              // Vorschläge (Post → Aufgabe, Claude); Übernahme nur per Knopf           // eine Datei je Meldung; Power Automate schickt sie als Push und löscht sie
 };
