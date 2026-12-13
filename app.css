@@ -262,6 +262,9 @@ table.rechnung tr.summe td { font-weight: 600; }
   opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .meldung.an { opacity: 1; }
+.meldung.mit-aktion.an { pointer-events: auto; }
+.meldung-aktion { margin-left: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px;
+  background: var(--grund); color: var(--text); font: 600 14px var(--schrift); cursor: pointer; }
 .meldung.fehler { background: var(--marke); color: #fff; white-space: normal; border-radius: 14px; }
 .plus {
   position: absolute; right: 16px; bottom: calc(100% + 14px);
@@ -446,10 +449,13 @@ a.zeile { color: inherit; text-decoration: none; }
 .kt-punkte i { width: 6px; height: 6px; border-radius: 50%; display: block; }
 .p-termin { background: var(--serie-2); }
 .p-aufgabe { background: var(--text-2); border-radius: 1.5px !important; }
-.p-aufgabe.ueber { box-shadow: 0 0 0 1.5px #ff5a4e; }
-/* Kennzeichnung: Farbstreifen je Bereich, Kürzel je Person */
-li.markiert { position: relative; padding-left: 9px; }
-li.markiert::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--bf, transparent); }
+.p-aufgabe.ueber { box-shadow: 0 0 0 1.5px var(--marke); }
+/* Kennzeichnung (siehe DESIGN.md): Farbe der Person am Abhaken-Kreis bzw. als Punkt vor der Uhrzeit.
+   Keine Seitenstreifen. Eigene Töne für hell, damit jede Farbe mind. 3:1 erreicht. */
+:root { --p-peter: #5b9cf5; --p-jana: #4cc38a; --p-beide: linear-gradient(135deg, #5b9cf5 50%, #4cc38a 50%); --p-kinder: #e5b84b; --p-familie: #a78bfa; --p-geb: #ec5fb0; --p-ohne: #8a8884; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --p-peter: #2f6fd6; --p-jana: #1f8a55; --p-beide: linear-gradient(135deg, #2f6fd6 50%, #1f8a55 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; } }
+:root[data-theme="light"] { --p-peter: #2f6fd6; --p-jana: #1f8a55; --p-beide: linear-gradient(135deg, #2f6fd6 50%, #1f8a55 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; }
+.t-punkt { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--pf, var(--p-ohne)); }
 .etiketten { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px;
   background: var(--flaeche-2); border: 1px solid var(--linie); color: var(--text-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
@@ -459,15 +465,16 @@ li.markiert::before { content: ""; position: absolute; left: 0; top: 10px; botto
 .legende span { display: inline-flex; align-items: center; gap: 5px; }
 .legende i { width: 8px; height: 8px; border-radius: 50%; display: block; }
 .kal #k-heute { margin: 8px auto 0; display: block; }
-.z-zeit { flex: none; width: 74px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.z-zeit { flex: none; width: 86px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .liste .trenner { padding: 10px 16px 4px; font-size: 12px; color: var(--marke); text-transform: uppercase; letter-spacing: .04em; }
 .a-zeile { display: flex; align-items: center; }
 .a-zeile .zeile { flex: 1; min-width: 0; padding-left: 4px; }
 .haken {
-  flex: none; width: 26px; height: 26px; margin: 0 4px 0 14px; border-radius: 50%;
-  border: 2px solid var(--text-2); background: transparent; position: relative;
+  flex: none; width: 26px; height: 26px; margin: 0 4px 0 14px; border-radius: 50%; position: relative;
+  border: 2.5px solid transparent; background: linear-gradient(var(--flaeche), var(--flaeche)) padding-box, var(--pf, var(--text-2)) border-box;
 }
-.haken:active, .haken.an { background: var(--pos); border-color: var(--pos); }
+.haken::before { content: ""; position: absolute; inset: -11px; border-radius: 50%; }   /* Tippfläche 44 × 44 px */
+.haken:active, .haken.an { background: var(--pf, var(--akzent)) border-box; }
 .haken.an::after { content: ""; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px; border: solid var(--grund); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .wdh { display: inline-flex; align-items: center; gap: 3px; }
 .wdh svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

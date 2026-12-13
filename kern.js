@@ -75,10 +75,12 @@ const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#
 const GEBURTSTAG_FARBE = "#ec5fb0";
 const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "");
 function personFarbe(p) { return PERSON_FARBE[p] || "#9a9a9a"; }
-function personFlaeche(p) { const f = personFarbe(p); return f.includes(",") ? `linear-gradient(135deg,${f})` : f; }
+// Anzeige über CSS-Variablen (app.css), damit jede Farbe auch im hellen Modus genug Kontrast hat
+const PERSON_VAR = { "Peter": "var(--p-peter)", "Jana": "var(--p-jana)", "Peter & Jana": "var(--p-beide)", "Kinder": "var(--p-kinder)", "Familie": "var(--p-familie)" };
+function personFlaeche(p) { return PERSON_VAR[p] || "var(--p-ohne)"; }
 // Farbe eines Eintrags: Geburtstage pink, sonst die Farbe der Person (Rot bleibt für Überfälliges)
 function eintragFarbe(x) { return istGeburtstag(x) ? GEBURTSTAG_FARBE : personFarbe(x?.person); }
-function eintragFlaeche(x) { return istGeburtstag(x) ? GEBURTSTAG_FARBE : personFlaeche(x?.person); }
+function eintragFlaeche(x) { return istGeburtstag(x) ? "var(--p-geb)" : personFlaeche(x?.person); }
 function personKurz(p) { return p === "Peter & Jana" ? "P+J" : p === "Peter" ? "P" : p === "Jana" ? "J" : ""; }
 
 /* ---------- Import ---------- */

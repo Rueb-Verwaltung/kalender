@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.5";
+const VERSION = "1.6";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -59,13 +59,13 @@ function standAktuell() {
 
 /* ---------- Kalender ---------- */
 // Kennzeichnung: Farbstreifen (Bereich) und Kürzel (Person)
-const farbStil = (x) => `style="--bf:${eintragFlaeche(x)}"`;
+const farbStil = (x) => `style="--pf:${eintragFlaeche(x)}"`;
 // Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
-const etiketten = (art, bereich, person, titel) => `<span class="etiketten"><span class="chip">${art}</span>${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:${GEBURTSTAG_FARBE}">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
+const etiketten = (art, bereich, person, titel) => `<span class="etiketten">${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
   const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
   const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
-    ["Kinder", "Kinder", personFlaeche("Kinder")], ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", GEBURTSTAG_FARBE], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
+    ["Kinder", "Kinder", personFlaeche("Kinder")], ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", "var(--p-geb)"], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
   return l.length ? `<div class="legende">${l.map(([, t, f]) => `<span><i style="background:${f}"></i>${t}</span>`).join("")}</div>` : "";
 }
 function viewKalender() {
@@ -108,17 +108,18 @@ function viewKalender() {
 function terminZeile(t, start) {
   const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
   return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
-    <span class="z-zeit">${esc(zeit)}</span>
+    <span class="z-zeit"><i class="t-punkt" aria-hidden="true"></i>${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
     <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
-function aufgabeZeile(a) {
+function aufgabeZeile(a, opt) {
+  const ohneArt = !!(opt && opt.ohneArt);   // im Reiter „Aufgaben“ ist alles eine Aufgabe
   const h = heute(), kl = a.faellig && a.faellig < h ? "neg" : a.faellig && a.faellig <= plusTage(h, 7) ? "bald" : "";
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten("Aufgabe", a.bereich, a.person, a.titel)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -139,7 +140,7 @@ function viewAufgaben() {
     <input type="search" id="f-suche" placeholder="Suchen" value="${esc(A.suche)}" autocomplete="off">
     <select id="f-bereich" aria-label="Bereich"><option value="">Alle Bereiche</option>${alleBereiche().map((b) => `<option ${A.bereich === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
   </div>
-  ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map(aufgabeZeile).join("")}</ul></div>`).join("")
+  ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map((a) => aufgabeZeile(a, { ohneArt: true })).join("")}</ul></div>`).join("")
     : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
   ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;
 }
@@ -316,9 +317,11 @@ function verlaufHtml(id) {
 
 // Erledigen: wiederkehrend → nächste Fälligkeit, sonst als erledigt markieren. Jede Erledigung landet im Verlauf.
 async function erledigen(id) {
+  let alt = null;
   const naechste = await speichern((d) => {
     const a = d.aufgaben.find((x) => x.id === id);
     if (!a || a.erledigt) return undefined;
+    alt = { faellig: a.faellig, erledigt: a.erledigt };
     d.verlauf = d.verlauf || [];
     d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer() });
     if (d.verlauf.length > 3000) d.verlauf = d.verlauf.slice(-3000);
@@ -327,7 +330,21 @@ async function erledigen(id) {
     a.erledigt = heute();
     return null;
   });
-  status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt");
+  status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
+    alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt) });
+}
+// Abhaken zurücknehmen: alter Stand der Aufgabe, letzter Verlaufseintrag entfällt
+async function rueckgaengig(id, alt) {
+  try {
+    await speichern((d) => {
+      const a = d.aufgaben.find((x) => x.id === id);
+      if (!a) return;
+      a.faellig = alt.faellig; a.erledigt = alt.erledigt;
+      const i = (d.verlauf || []).map((v) => v.id).lastIndexOf(id);
+      if (i >= 0) d.verlauf.splice(i, 1);
+    });
+    render(); status("Rückgängig gemacht");
+  } catch (e) { fehler(e); }
 }
 
 /* ---------- Export und Import ---------- */
@@ -397,10 +414,12 @@ function binde(main) {
 $(".plus").addEventListener("click", () => (aktuellerBereich() === "aufgaben" ? aufgabeBlatt(null) : neuWahl()));
 
 /* ---------- Meldungen ---------- */
-function status(t, istFehler = false) {
+function status(t, istFehler = false, aktion = null) {
   const el = $("#meldung");
-  el.textContent = t; el.classList.toggle("fehler", istFehler); el.classList.add("an");
-  clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove("an"), istFehler ? 6000 : 2800);
+  el.innerHTML = esc(t) + (aktion ? `<button type="button" class="meldung-aktion">${esc(aktion.label)}</button>` : "");
+  el.classList.toggle("fehler", istFehler); el.classList.toggle("mit-aktion", !!aktion); el.classList.add("an");
+  if (aktion) el.querySelector(".meldung-aktion").addEventListener("click", () => { el.classList.remove("an"); aktion.fn(); });
+  clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove("an"), istFehler || aktion ? 6000 : 2800);
 }
 function fehler(e) {
   console.error(e);
