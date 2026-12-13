@@ -523,3 +523,9 @@ a.zeile { color: inherit; text-decoration: none; }
 .kommentar-neu .knopf { flex: none; margin: 0; min-height: 44px; }
 /* drei Knöpfe in der Leiste: gleich breit, nichts läuft über den Rand */
 .blatt-leiste:has(> .knopf:nth-of-type(3)) > .knopf { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+
+/* Feiertage (Ring, grau) und Wiedervorlage */
+.p-fest { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--p-ohne); border-radius: 50%; }
+.t-punkt.fest { background: transparent; box-shadow: inset 0 0 0 1.5px var(--p-ohne); }
+.fest-zeile .zeile { cursor: default; }
+a.zeile { color: inherit; text-decoration: none; }

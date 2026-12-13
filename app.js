@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.8";
+const VERSION = "1.9";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -59,6 +59,8 @@ function eintraegeVon(von, bis) {
   for (const a of offeneAufgaben().filter((x) => x.faellig && passtFilter(x))) {
     if (a.faellig >= von && a.faellig <= bis) dazu(a.faellig, { art: "aufgabe", a });
   }
+  if (!A.bereich && !A.suche) for (const f of feiertageZwischen(von, bis)) dazu(f.datum, { art: "fest", f });
+  for (const w of (S.wv || []).filter((x) => x.datum >= von && x.datum <= bis && passtFilter(x))) dazu(w.datum, { art: "wv", w });
   return m;
 }
 
@@ -77,7 +79,7 @@ function render() {
 function masse() { document.documentElement.style.setProperty("--nav-h", $(".nav").offsetHeight + "px"); }
 function standAktuell() {
   const h = heute(), o = offeneAufgaben();
-  const ueber = o.filter((a) => a.faellig && a.faellig < h).length, heu = o.filter((a) => a.faellig === h).length;
+  const ueber = o.filter((a) => a.faellig && a.faellig < h).length + (S.wv || []).filter((w) => w.datum < h).length, heu = o.filter((a) => a.faellig === h).length + (S.wv || []).filter((w) => w.datum === h).length;
   $("#stand").textContent = [ueber && `${ueber} überfällig`, `${heu} heute`].filter(Boolean).join(" · ");
 }
 
@@ -101,15 +103,17 @@ function viewKalender() {
   let zellen = "";
   for (let i = 0; i < 42; i++) {
     const d = plusTage(start, i), liste = e.get(d) || [];
-    const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe");
-    zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}: ${termine.length} Termine, ${aufg.length} Aufgaben">
+    const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe" || x.art === "wv");
+    const fest = liste.find((x) => x.art === "fest");
+    zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
       <span class="kt-zahl">${+d.slice(8)}</span>
-      <span class="kt-punkte">${termine.slice(0, 3).map((x) => `<i class="p-termin" style="background:${eintragFlaeche(x.t)}"></i>`).join("")}${aufg.slice(0, termine.length ? 2 : 3).map((x) => `<i class="p-aufgabe${x.a.faellig < h ? " ueber" : ""}" style="background:${eintragFlaeche(x.a)}"></i>`).join("")}</span>
+      <span class="kt-punkte">${fest ? `<i class="p-fest"></i>` : ""}${termine.slice(0, fest ? 2 : 3).map((x) => `<i class="p-termin" style="background:${eintragFlaeche(x.t)}"></i>`).join("")}${aufg.slice(0, termine.length || fest ? 2 : 3).map((x) => { const y = x.a || x.w; return `<i class="p-aufgabe${(y.faellig || y.datum) < h ? " ueber" : ""}" style="background:${eintragFlaeche(y)}"></i>`; }).join("")}</span>
     </button>`;
   }
   const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
   const ueberfaellig = A.tag === h ? offeneAufgaben().filter((a) => a.faellig && a.faellig < h && passtFilter(a)) : [];
-  const imMonat = [...e.values()].flat().map((x) => x.t || x.a);
+  const wvUeber = A.tag === h ? (S.wv || []).filter((w) => w.datum < h && passtFilter(w)) : [];
+  const imMonat = [...e.values()].flat().map((x) => x.t || x.a || x.w).filter(Boolean);
   return `<div class="karte kal">
     <div class="kal-kopf">
       <button type="button" class="kal-pfeil" id="k-zurueck" aria-label="Voriger Monat">${ic("links")}</button>
@@ -123,14 +127,27 @@ function viewKalender() {
   </div>
   <div class="karte">
     <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
-    ${tagListe.length || ueberfaellig.length ? `<ul class="liste">
-      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : aufgabeZeile(x.a)).join("")}
-      ${ueberfaellig.length ? `<li class="trenner">Überfällig</li>${ueberfaellig.map(aufgabeZeile).join("")}` : ""}
+    ${tagListe.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
+      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}
+      ${ueberfaellig.length || wvUeber.length ? `<li class="trenner">Überfällig</li>${wvUeber.map(wvZeile).join("")}${ueberfaellig.map((a) => aufgabeZeile(a)).join("")}` : ""}
     </ul>` : `<p class="leer">Nichts geplant.</p>`}
   </div>`;
 }
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
-const zeitSchluessel = (x) => { const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
+const zeitSchluessel = (x) => { if (x.art === "fest") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
+function festZeile(f) {
+  return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit"><i class="t-punkt fest" aria-hidden="true"></i>Feiertag</span>
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>gesetzlich in Baden-Württemberg</span></span></span></span></li>`;
+}
+// Wiedervorlage: öffnet den Ordner im OneDrive; erledigt ist sie, wenn der Ordner dort weg oder umbenannt ist
+function wvZeile(w) {
+  const kl = w.datum < heute() ? "neg" : "";
+  return `<li class="markiert" ${farbStil(w)}><a class="zeile" href="${esc(w.link)}" target="_blank" rel="noopener">
+    <span class="z-zeit"><i class="t-punkt" aria-hidden="true"></i>Wiedervorl.</span>
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(w.titel)}</span>
+    <span class="zeile-sub"><span class="${kl}">${wochentag(w.datum)} ${datumDe(w.datum)}</span><span>im OneDrive öffnen</span>${etiketten("", "", w.person, w.titel)}</span></span>
+    ${ic("pfeil", "pfeil")}</a></li>`;
+}
 function terminZeile(t, start) {
   const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
   return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
@@ -166,6 +183,7 @@ function viewAufgaben() {
     <input type="search" id="f-suche" placeholder="Suchen" value="${esc(A.suche)}" autocomplete="off">
     <select id="f-bereich" aria-label="Bereich"><option value="">Alle Bereiche</option>${alleBereiche().map((b) => `<option ${A.bereich === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
   </div>
+  ${(S.wv || []).filter(passtFilter).length ? `<div class="karte"><div class="karte-kopf"><h2>Wiedervorlage</h2><span class="neben">${(S.wv || []).filter(passtFilter).length}</span></div><p class="hinweis" style="margin:0 0 6px">Aus dem OneDrive-Ordner „${esc(CFG.wiedervorlage)}“. Erledigt, wenn der Ordner dort weg ist.</p><ul class="liste">${(S.wv || []).filter(passtFilter).map(wvZeile).join("")}</ul></div>` : ""}
   ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map((a) => aufgabeZeile(a, { ohneArt: true })).join("")}</ul></div>`).join("")
     : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
   ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;

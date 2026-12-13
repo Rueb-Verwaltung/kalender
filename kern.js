@@ -57,6 +57,41 @@ function vorkommen(t, von, bis) {
   return aus.map((start) => ({ start, ende: plusTage(start, dauer) }));
 }
 
+/* ---------- Gesetzliche Feiertage Baden-Württemberg (berechnet, nur Anzeige) ---------- */
+function ostersonntag(j) {
+  const a = j % 19, b = Math.floor(j / 100), c = j % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const monat = Math.floor((h + l - 7 * m + 114) / 31), tag = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${j}-${String(monat).padStart(2, "0")}-${String(tag).padStart(2, "0")}`;
+}
+const FEIERTAGE_CACHE = {};
+function feiertageBW(j) {
+  if (FEIERTAGE_CACHE[j]) return FEIERTAGE_CACHE[j];
+  const o = ostersonntag(j);
+  return (FEIERTAGE_CACHE[j] = [
+    [`${j}-01-01`, "Neujahr"], [`${j}-01-06`, "Heilige Drei Könige"], [plusTage(o, -2), "Karfreitag"], [plusTage(o, 1), "Ostermontag"],
+    [`${j}-05-01`, "Tag der Arbeit"], [plusTage(o, 39), "Christi Himmelfahrt"], [plusTage(o, 50), "Pfingstmontag"], [plusTage(o, 60), "Fronleichnam"],
+    [`${j}-10-03`, "Tag der Deutschen Einheit"], [`${j}-11-01`, "Allerheiligen"], [`${j}-12-25`, "1. Weihnachtstag"], [`${j}-12-26`, "2. Weihnachtstag"],
+  ].map(([datum, titel]) => ({ id: "fest:" + datum, datum, titel, fest: true })));
+}
+function feiertageZwischen(von, bis) {
+  const aus = [];
+  for (let j = +von.slice(0, 4); j <= +bis.slice(0, 4); j++) aus.push(...feiertageBW(j).filter((f) => f.datum >= von && f.datum <= bis));
+  return aus;
+}
+
+/* ---------- Wiedervorlage: Ordner/Dateien „JJJJ-MM-TT Titel“ im OneDrive (nur lesen) ---------- */
+async function wiedervorlagenLesen() {
+  if (!CFG.wiedervorlage) return [];
+  const j = await graph(`${pfadUrl(CFG.wiedervorlage)}:/children?$select=name,webUrl,folder,file&$top=200`);
+  return (j?.value || []).map((x) => {
+    const m = /^(\d{4}-\d{2}-\d{2})\s+(.+?)(\.[a-z0-9]{2,5})?$/i.exec(x.name);
+    if (!m) return null;
+    const person = /\bPeter\b/.test(m[2]) && /\bJana\b/.test(m[2]) ? "Peter & Jana" : /\bPeter\b/.test(m[2]) ? "Peter" : /\bJana\b/.test(m[2]) ? "Jana" : "";
+    return { id: "wv:" + x.name, datum: m[1], titel: m[2], person, link: x.webUrl, wv: true };
+  }).filter(Boolean).sort((a, b) => a.datum.localeCompare(b.datum));
+}
+
 /* ---------- Kennzeichnung: Farbe je Bereich, Kürzel je Person ---------- */
 const FARBEN = ["#5b9cf5", "#4cc38a", "#e5b84b", "#f08c4a", "#a78bfa", "#3cc7c7", "#f07fb0", "#9a9a9a"];
 const FARB_REGELN = [
@@ -284,6 +319,8 @@ function cockpitDaten(d = S.daten) {
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
     e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, erinnerung: erinnerungIso(v.start, t.zeit, t.erinnern), person: t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
   }
+  for (const w of S.wv || []) if (w.datum <= bis) e.push({ id: w.id, art: "aufgabe", titel: "Wiedervorlage: " + w.titel, datum: w.datum, person: w.person, bereich: "Wiedervorlage", link: w.link, farbe: eintragFarbe(w), ueberfaellig: w.datum < h });
+  for (const f of feiertageZwischen(h, bis)) e.push({ id: f.id, art: "termin", titel: f.titel, datum: f.datum, bereich: "Feiertag", farbe: "#8a8884", ueberfaellig: false });
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
     zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e };

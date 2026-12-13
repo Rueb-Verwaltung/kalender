@@ -140,6 +140,7 @@ async function laden() {
   S.daten = { ...leer(), ...(j?.daten || {}) };
   S.etag = j?.etag || null;
   S.geladenUm = Date.now();
+  try { S.wv = await wiedervorlagenLesen(); } catch (e) { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }
 }
 
 // Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden
