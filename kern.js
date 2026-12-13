@@ -140,6 +140,7 @@ function aufgabenAusZeilen(zeilen) {
       id: z.ID || uid(), titel: String(z.Titel), faellig: datumAusZelle(z["Fällig"]), person: z.Person || "", bereich: z.Bereich || "",
       rhythmus: z.Einheit ? { einheit: z.Einheit, intervall: +z.Intervall || 1 } : null, notiz: z.Notiz || "",
       erledigt: datumAusZelle(z["Erledigt am"]) || null,
+      ...(z.Von ? { zeit: String(z.Von).slice(0, 5), zeitEnde: z.Bis ? String(z.Bis).slice(0, 5) : "" } : {}), ...(z.Ort ? { ort: String(z.Ort) } : {}),
     }));
   }
   const betreff = k.find((x) => /betreff|subject/i.test(x)), faellig = k.find((x) => /fällig|due/i.test(x));
@@ -178,8 +179,11 @@ function icsText(d) {
   }
   // Offene Aufgaben zusätzlich als ganztägige Einträge – so sieht man sie auch in Google oder Apple
   for (const a of d.aufgaben.filter((x) => !x.erledigt && x.faellig)) {
-    z.push("BEGIN:VEVENT", `UID:${a.id}@rueb-aufgabe`, `DTSTAMP:${stempel}`, `SUMMARY:${e("☐ " + a.titel)}`,
-      `DTSTART;VALUE=DATE:${tag(a.faellig)}`, `DTEND;VALUE=DATE:${tag(plusTage(a.faellig, 1))}`, "TRANSP:TRANSPARENT", `CATEGORIES:Aufgabe${a.bereich ? "," + e(a.bereich) : ""}`);
+    z.push("BEGIN:VEVENT", `UID:${a.id}@rueb-aufgabe`, `DTSTAMP:${stempel}`, `SUMMARY:${e("☐ " + a.titel)}`);
+    if (a.zeit) z.push(`DTSTART;TZID=Europe/Berlin:${tag(a.faellig)}T${a.zeit.replace(":", "")}00`, `DTEND;TZID=Europe/Berlin:${tag(a.faellig)}T${(a.zeitEnde || a.zeit).replace(":", "")}00`);
+    else z.push(`DTSTART;VALUE=DATE:${tag(a.faellig)}`, `DTEND;VALUE=DATE:${tag(plusTage(a.faellig, 1))}`, "TRANSP:TRANSPARENT");
+    z.push(`CATEGORIES:Aufgabe${a.bereich ? "," + e(a.bereich) : ""}`);
+    if (a.ort) z.push(`LOCATION:${e(a.ort)}`);
     if (rrule(a.rhythmus)) z.push(rrule(a.rhythmus));
     const notiz = [a.notiz, a.person && `Person: ${a.person}`, a.bereich && `Bereich: ${a.bereich}`].filter(Boolean).join("\n");
     if (notiz) z.push(`DESCRIPTION:${e(notiz)}`);
@@ -190,6 +194,8 @@ function icsText(d) {
 }
 
 /* ---------- Export: .xlsx (ohne Vorlage, mit JSZip) ---------- */
+const ERINNERN = [["", "30 Min. vorher (Standard)"], ["15", "15 Min. vorher"], ["60", "1 Std. vorher"], ["1440", "1 Tag vorher"], ["0", "keine"]];
+const erinnernText = (x) => (x.zeit ? (ERINNERN.find(([w]) => w === String(x.erinnern ?? ""))?.[1] || "") : "");
 function skriptLaden(src) {
   return new Promise((ok, nein) => {
     if (document.querySelector(`script[src="${src}"]`)) return ok();
@@ -227,12 +233,12 @@ function exportBlaetter(d) {
   const sp = (titel, breite, typ = "text") => ({ titel, breite, typ });
   const offen = d.aufgaben.filter((a) => !a.erledigt).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999"));
   const fertig = d.aufgaben.filter((a) => a.erledigt);
-  const aufgabeZeile = (a) => [a.titel, a.faellig, a.person, a.bereich, rhythmusText(a.rhythmus), a.rhythmus?.einheit || "", a.rhythmus ? a.rhythmus.intervall || 1 : "", a.notiz, a.erledigt || "", a.id];
-  const aufgabeSpalten = [sp("Titel", 50), sp("Fällig", 12, "datum"), sp("Person", 12), sp("Bereich", 18), sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Erledigt am", 12, "datum"), sp("ID", 16)];
+  const aufgabeZeile = (a) => [a.titel, a.faellig, a.person, a.bereich, rhythmusText(a.rhythmus), a.rhythmus?.einheit || "", a.rhythmus ? a.rhythmus.intervall || 1 : "", a.notiz, a.erledigt || "", a.id, a.zeit || "", a.zeitEnde || "", a.ort || "", erinnernText(a)];
+  const aufgabeSpalten = [sp("Titel", 50), sp("Fällig", 12, "datum"), sp("Person", 12), sp("Bereich", 18), sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Erledigt am", 12, "datum"), sp("ID", 16), sp("Von", 8), sp("Bis", 8), sp("Ort", 24), sp("Erinnerung", 14)];
   return [
     { name: "Aufgaben", spalten: aufgabeSpalten, zeilen: [...offen, ...fertig].map(aufgabeZeile) },
-    { name: "Termine", spalten: [sp("Titel", 40), sp("Datum", 12, "datum"), sp("Von", 8), sp("Bis", 8), sp("Ende", 12, "datum"), sp("Wiederholung", 16), sp("Ort", 24), sp("Person", 12), sp("Bereich", 18), sp("Notiz", 40), sp("ID", 16)],
-      zeilen: [...d.termine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => [t.titel, t.datum, t.zeit || "", t.zeitEnde || "", t.ende || "", rhythmusText(t.rhythmus), t.ort, t.person, t.bereich, t.notiz, t.id]) },
+    { name: "Termine", spalten: [sp("Titel", 40), sp("Datum", 12, "datum"), sp("Von", 8), sp("Bis", 8), sp("Ende", 12, "datum"), sp("Wiederholung", 16), sp("Ort", 24), sp("Person", 12), sp("Bereich", 18), sp("Notiz", 40), sp("ID", 16), sp("Erinnerung", 14)],
+      zeilen: [...d.termine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => [t.titel, t.datum, t.zeit || "", t.zeitEnde || "", t.ende || "", rhythmusText(t.rhythmus), t.ort, t.person, t.bereich, t.notiz, t.id, erinnernText(t)]) },
     { name: "Erledigt (Verlauf)", spalten: [sp("Titel", 50), sp("War fällig", 12, "datum"), sp("Erledigt am", 12, "datum"), sp("Von", 16)],
       zeilen: [...(d.verlauf || [])].reverse().map((v) => [v.titel, v.faellig, v.am, v.wer || ""]) },
   ];
@@ -254,16 +260,29 @@ async function exportSchreiben(archiv = false) {
   return { ics, xlsx };
 }
 
+/* ---------- Erinnerung (für Push über Power Automate) ----------
+   Einträge mit Uhrzeit: Standard 30 Minuten vorher. erinnern = 0 heißt keine Erinnerung. */
+const ERINNERN_STANDARD = 30;
+function erinnerungIso(datum, zeit, erinnern) {
+  if (!datum || !zeit) return undefined;
+  const min = erinnern == null || erinnern === "" ? ERINNERN_STANDARD : +erinnern;
+  if (!min) return undefined;
+  const d = new Date(`${datum}T${zeit}:00`);   // Ortszeit des Geräts
+  if (isNaN(d)) return undefined;
+  return new Date(d.getTime() - min * 60e3).toISOString().slice(0, 19) + "Z";
+}
+
 /* ---------- Cockpit-Übergabe (Format „rueb-cockpit“ 1, siehe README) ---------- */
 const COCKPIT_TAGE = 14;
 function cockpitDaten(d = S.daten) {
   const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
   for (const a of d.aufgaben) {
     if (a.erledigt || !a.faellig || a.faellig > bis) continue;
-    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: eintragFarbe(a), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, zeit: a.zeit || undefined, ort: a.ort || undefined, erinnerung: erinnerungIso(a.faellig, a.zeit, a.erinnern),
+      person: a.person || "", bereich: a.bereich || "", farbe: eintragFarbe(a), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
   }
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
-    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, erinnerung: erinnerungIso(v.start, t.zeit, t.erinnern), person: t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
   }
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,

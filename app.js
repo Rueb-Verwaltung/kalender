@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.6";
+const VERSION = "1.7";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -99,12 +99,13 @@ function viewKalender() {
   <div class="karte">
     <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
     ${tagListe.length || ueberfaellig.length ? `<ul class="liste">
-      ${tagListe.filter((x) => x.art === "termin").sort((a, b) => (a.t.zeit || "").localeCompare(b.t.zeit || "")).map((x) => terminZeile(x.t, x.start)).join("")}
-      ${tagListe.filter((x) => x.art === "aufgabe").map((x) => aufgabeZeile(x.a)).join("")}
+      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : aufgabeZeile(x.a)).join("")}
       ${ueberfaellig.length ? `<li class="trenner">Überfällig</li>${ueberfaellig.map(aufgabeZeile).join("")}` : ""}
     </ul>` : `<p class="leer">Nichts geplant.</p>`}
   </div>`;
 }
+// mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
+const zeitSchluessel = (x) => { const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
 function terminZeile(t, start) {
   const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
   return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
@@ -119,7 +120,7 @@ function aufgabeZeile(a, opt) {
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -207,106 +208,119 @@ function rhythmusLesen(dlg) {
 }
 function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (e) => { $("#r-n-feld", dlg).hidden = !e.target.value; }); }
 
-function neuWahl() {
-  const dlg = blattOeffnen(blattHtml("Neu", `<div class="typ-wahl"><button type="button" class="knopf" id="n-termin">${ic("kalender", "k-icon")}Termin</button><button type="button" class="knopf" id="n-aufgabe">${ic("aufgaben", "k-icon")}Aufgabe</button></div>`,
-    `<button type="button" class="knopf" data-zu>Abbrechen</button>`), { klein: true });
-  $("#n-termin", dlg).addEventListener("click", () => terminBlatt(null));
-  $("#n-aufgabe", dlg).addEventListener("click", () => aufgabeBlatt(null));
-}
-
-function terminBlatt(t) {
-  const neu = !t;
-  t = t || { titel: "", datum: aktuellerBereich() === "kalender" ? A.tag : heute(), zeit: "", zeitEnde: "", ende: "", ort: "", person: "", bereich: "", notiz: "", rhythmus: null };
-  const dlg = blattOeffnen(blattHtml(neu ? "Neuer Termin" : "Termin", `
+/* ---------- Ein Formular für alles ----------
+   Ein Eintrag hat Datum, optional Uhrzeit, und den Schalter „Bleibt, bis abgehakt“.
+   Mit Haken: gespeichert als Aufgabe (bleibt überfällig stehen). Ohne Haken: als Termin (verschwindet nach dem Tag).
+   Die Datei behält beide Listen; so bleiben ältere Versionen, Excel-Sicherung und Rückimport gültig. */
+const OHNE_HAKEN = /geburtstag|feiertag|urlaub|ferien|namenstag|jahrestag|hochzeitstag/i;
+const terminBlatt = (t) => eintragBlatt(t, false);
+const aufgabeBlatt = (a) => eintragBlatt(a, true);
+function eintragBlatt(x, istAufgabe = true) {
+  const neu = !x;
+  const tagVorschlag = aktuellerBereich() === "kalender" ? A.tag : "";
+  x = x || { titel: "", person: "", bereich: "", notiz: "", rhythmus: null };
+  const datum = istAufgabe ? x.faellig || (neu ? tagVorschlag : "") : x.datum;
+  const mehrOffen = !!(x.ort || x.notiz || x.ende || (x.erinnern != null && x.erinnern !== ""));
+  const dlg = blattOeffnen(blattHtml(neu ? "Neuer Eintrag" : istAufgabe ? "Aufgabe" : "Termin", `
     <div class="feldgruppe">
-      ${feld("t-titel", "Titel", t.titel, "required")}
-      <div class="feld"><label for="t-datum">Datum</label><input type="date" id="t-datum" value="${esc(t.datum)}" required></div>
-      <div class="feld"><label for="t-ganz">Ganztägig</label><input type="checkbox" id="t-ganz" ${t.zeit ? "" : "checked"}></div>
-      <div id="t-zeiten" ${t.zeit ? "" : "hidden"}>
-        <div class="feld"><label for="t-von">Von</label><input type="time" id="t-von" value="${esc(t.zeit || "")}"></div>
-        <div class="feld"><label for="t-bis">Bis</label><input type="time" id="t-bis" value="${esc(t.zeitEnde || "")}"></div>
-      </div>
-      <div class="feld"><label for="t-ende">Letzter Tag (mehrtägig)</label><input type="date" id="t-ende" value="${esc(t.ende || "")}"></div>
-      ${rhythmusFelder(t.rhythmus)}
+      ${feld("e-titel", "Was?", x.titel, 'required enterkeyhint="next"')}
+      <div class="feld"><label for="e-datum">Datum</label><input type="date" id="e-datum" value="${esc(datum || "")}"></div>
+      <div class="feld"><label for="e-von">Uhrzeit <span class="leise">(leer = ganztägig)</span></label><input type="time" id="e-von" value="${esc(x.zeit || "")}"></div>
+      <div class="feld" id="e-bis-feld" ${x.zeit ? "" : "hidden"}><label for="e-bis">Bis</label><input type="time" id="e-bis" value="${esc(x.zeitEnde || "")}"></div>
+      ${rhythmusFelder(x.rhythmus)}
     </div>
+    <label class="schalter-feld">
+      <span class="e-text">Bleibt, bis abgehakt<span class="e-sub" id="e-haken-text"></span></span>
+      <input type="checkbox" class="schalter" id="e-haken" ${istAufgabe ? "checked" : ""}>
+    </label>
     <div class="feldgruppe">
-      ${feld("t-ort", "Ort", t.ort)}
-      ${personWahl("t-person", t.person)}
-      ${feld("t-bereich", "Bereich", t.bereich, 'list="bereiche"')}
-      <div class="feld block"><label for="t-notiz">Notiz</label><textarea id="t-notiz" rows="3">${esc(t.notiz || "")}</textarea></div>
-    </div>${bereichListe()}`,
-    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="t-loeschen">Löschen</button>`}<button type="submit" class="knopf primaer">Sichern</button>`, "tform"));
-  rhythmusBinden(dlg);
-  $("#t-ganz", dlg).addEventListener("change", (e) => { $("#t-zeiten", dlg).hidden = e.target.checked; });
-  $("#t-loeschen", dlg)?.addEventListener("click", async () => {
-    if (!(await frage("Termin löschen?", `„${t.titel}“${t.rhythmus ? " mit allen Wiederholungen" : ""} wird gelöscht.`, { ja: "Löschen" }))) return;
-    try { await speichern((d) => { d.termine = d.termine.filter((x) => x.id !== t.id); }); dlg.close(); status("Gelöscht"); render(); } catch (e) { fehler(e); }
-  });
-  $("#tform").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const ganz = $("#t-ganz", dlg).checked;
-    const w = { titel: $("#t-titel", dlg).value.trim(), datum: $("#t-datum", dlg).value, zeit: ganz ? "" : $("#t-von", dlg).value, zeitEnde: ganz ? "" : $("#t-bis", dlg).value,
-      ende: $("#t-ende", dlg).value, ort: $("#t-ort", dlg).value.trim(), person: $("#t-person", dlg).value, bereich: $("#t-bereich", dlg).value.trim(),
-      notiz: $("#t-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg) };
-    if (!w.titel || !w.datum) { status("Bitte Titel und Datum angeben.", true); return; }
-    if (w.ende && w.ende < w.datum) { status("Der letzte Tag liegt vor dem ersten.", true); return; }
-    if (!ganz && !w.zeit) { status("Bitte eine Uhrzeit angeben oder „Ganztägig“ wählen.", true); return; }
-    try {
-      await speichern((d) => {
-        if (neu) d.termine.push({ id: uid(), ...w, angelegt: new Date().toISOString(), von: wer() });
-        else Object.assign(d.termine.find((x) => x.id === t.id), w);
-      });
-      dlg.close(); A.tag = w.datum; A.monat = w.datum.slice(0, 7); status("Gesichert"); render();
-    } catch (err) { fehler(err); }
-  });
-}
-
-function aufgabeBlatt(a) {
-  const neu = !a;
-  a = a || { titel: "", faellig: aktuellerBereich() === "kalender" ? A.tag : "", person: "", bereich: "", notiz: "", rhythmus: null, erledigt: null };
-  const dlg = blattOeffnen(blattHtml(neu ? "Neue Aufgabe" : "Aufgabe", `
-    <div class="feldgruppe">
-      ${feld("a-titel", "Was ist zu tun?", a.titel, "required")}
-      <div class="feld"><label for="a-faellig">Fällig</label><input type="date" id="a-faellig" value="${esc(a.faellig || "")}"></div>
-      ${rhythmusFelder(a.rhythmus)}
+      ${personWahl("e-person", x.person)}
+      ${feld("e-bereich", "Bereich", x.bereich, 'list="bereiche"')}
     </div>
-    <div class="feldgruppe">
-      ${personWahl("a-person", a.person)}
-      ${feld("a-bereich", "Bereich", a.bereich, 'list="bereiche"')}
-      <div class="feld block"><label for="a-notiz">Notiz</label><textarea id="a-notiz" rows="3">${esc(a.notiz || "")}</textarea></div>
-    </div>${bereichListe()}
-    ${a.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(a.erledigt)}.</p>` : ""}
-    ${!neu ? verlaufHtml(a.id) : ""}`,
-    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="a-loeschen">Löschen</button>`}
-     ${!neu ? `<button type="button" class="knopf" id="a-status">${a.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
-     <button type="submit" class="knopf primaer">Sichern</button>`, "aform"));
+    <details class="feldgruppe mehr-angaben" ${mehrOffen ? "open" : ""}><summary>Ort, Erinnerung, Notiz</summary>
+      ${feld("e-ort", "Ort", x.ort)}
+      <div class="feld" id="e-erinnern-feld"><label for="e-erinnern">Erinnerung aufs Handy</label><select id="e-erinnern">${ERINNERN.map(([w, t]) => `<option value="${w}" ${String(x.erinnern ?? "") === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="feld" id="e-ende-feld"><label for="e-ende">Letzter Tag (mehrtägig)</label><input type="date" id="e-ende" value="${esc(x.ende || "")}"></div>
+      <div class="feld block"><label for="e-notiz">Notiz</label><textarea id="e-notiz" rows="3">${esc(x.notiz || "")}</textarea></div>
+    </details>${bereichListe()}
+    ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
+    ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
+    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="e-loeschen">Löschen</button>`}
+     ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
+     <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
-  const werte = () => ({ titel: $("#a-titel", dlg).value.trim(), faellig: $("#a-faellig", dlg).value, person: $("#a-person", dlg).value,
-    bereich: $("#a-bereich", dlg).value.trim(), notiz: $("#a-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg) });
-  $("#a-loeschen", dlg)?.addEventListener("click", async () => {
-    if (!(await frage("Aufgabe löschen?", `„${a.titel}“ wird gelöscht${a.rhythmus ? ", auch alle künftigen Wiederholungen" : ""}.`, { ja: "Löschen" }))) return;
-    try { await speichern((d) => { d.aufgaben = d.aufgaben.filter((x) => x.id !== a.id); }); dlg.close(); status("Gelöscht"); render(); } catch (e) { fehler(e); }
-  });
-  $("#a-status", dlg)?.addEventListener("click", async () => {
-    const w = werte();
-    if (!w.titel) { status("Bitte eintragen, was zu tun ist.", true); return; }
+  const haken = $("#e-haken", dlg);
+  let hakenGesetzt = !neu;
+  const anpassen = () => {
+    const mitZeit = !!$("#e-von", dlg).value;
+    $("#e-bis-feld", dlg).hidden = !mitZeit;
+    $("#e-erinnern-feld", dlg).hidden = !mitZeit;
+    $("#e-ende-feld", dlg).hidden = haken.checked;   // mehrtägig nur ohne Haken
+    $("#e-haken-text", dlg).textContent = haken.checked
+      ? "Wird er übersehen, steht er als überfällig da, bis Sie ihn abhaken."
+      : "Verschwindet nach dem Tag. Gut für Geburtstage, Feiertage, Urlaub.";
+  };
+  $("#e-titel", dlg).addEventListener("input", (e) => { if (!hakenGesetzt) { haken.checked = !OHNE_HAKEN.test(e.target.value); anpassen(); } });
+  haken.addEventListener("change", () => { hakenGesetzt = true; anpassen(); });
+  $("#e-von", dlg).addEventListener("input", anpassen);
+  anpassen();
+  const werte = () => {
+    const zeit = $("#e-von", dlg).value;
+    const er = $("#e-erinnern", dlg).value;
+    return { titel: $("#e-titel", dlg).value.trim(), datum: $("#e-datum", dlg).value, zeit, zeitEnde: zeit ? $("#e-bis", dlg).value : "",
+      ende: haken.checked ? "" : $("#e-ende", dlg).value, ort: $("#e-ort", dlg).value.trim(), person: $("#e-person", dlg).value,
+      bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg),
+      erinnern: zeit && er !== "" ? +er : null, mitHaken: haken.checked };
+  };
+  const pruefen = (w) => {
+    if (!w.titel) return "Bitte eintragen, worum es geht.";
+    if (!w.mitHaken && !w.datum) return "Ohne Abhaken braucht der Eintrag ein Datum.";
+    if (w.rhythmus && !w.datum) return "Für eine Wiederholung braucht es ein Datum.";
+    if (w.ende && w.ende < w.datum) return "Der letzte Tag liegt vor dem ersten.";
+    if (w.zeitEnde && w.zeitEnde < w.zeit) return "„Bis“ liegt vor der Uhrzeit.";
+    return "";
+  };
+  // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
+  const ablegen = (d, w) => {
+    const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
+    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer() };
+    const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, rhythmus: w.rhythmus, erinnern: w.erinnern };
+    if (alt && istAufgabe === w.mitHaken) {
+      Object.assign(alt, gemeinsam, w.mitHaken ? { faellig: w.datum } : { datum: w.datum, ende: w.ende });
+      return;
+    }
+    if (alt) {
+      if (istAufgabe) d.aufgaben = d.aufgaben.filter((y) => y.id !== x.id); else d.termine = d.termine.filter((y) => y.id !== x.id);
+    }
+    if (w.mitHaken) d.aufgaben.push({ ...basis, ...gemeinsam, faellig: w.datum, erledigt: null });
+    else d.termine.push({ ...basis, ...gemeinsam, datum: w.datum, ende: w.ende });
+  };
+  $("#e-loeschen", dlg)?.addEventListener("click", async () => {
+    if (!(await frage("Löschen?", `„${x.titel}“${x.rhythmus ? " mit allen Wiederholungen" : ""} wird gelöscht.`, { ja: "Löschen" }))) return;
     try {
-      if (a.erledigt) { await speichern((d) => { Object.assign(d.aufgaben.find((x) => x.id === a.id), w, { erledigt: null }); }); status("Wieder offen"); }
-      else { await speichern((d) => { Object.assign(d.aufgaben.find((x) => x.id === a.id), w); }); await erledigen(a.id); }
+      await speichern((d) => { if (istAufgabe) d.aufgaben = d.aufgaben.filter((y) => y.id !== x.id); else d.termine = d.termine.filter((y) => y.id !== x.id); });
+      dlg.close(); status("Gelöscht"); render();
+    } catch (e) { fehler(e); }
+  });
+  $("#e-status", dlg)?.addEventListener("click", async () => {
+    const w = werte(), f = pruefen(w);
+    if (f) { status(f, true); return; }
+    try {
+      if (x.erledigt) { await speichern((d) => { ablegen(d, w); const y = d.aufgaben.find((z) => z.id === x.id); if (y) y.erledigt = null; }); status("Wieder offen"); }
+      else { await speichern((d) => ablegen(d, w)); if (w.mitHaken) await erledigen(x.id); }
       dlg.close(); render();
     } catch (e) { fehler(e); }
   });
-  $("#aform").addEventListener("submit", async (e) => {
+  $("#eform").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const w = werte();
-    if (!w.titel) { status("Bitte eintragen, was zu tun ist.", true); return; }
-    if (w.rhythmus && !w.faellig) { status("Für eine Wiederholung braucht es ein Fälligkeitsdatum.", true); return; }
+    const w = werte(), f = pruefen(w);
+    if (f) { status(f, true); return; }
     try {
-      await speichern((d) => {
-        if (neu) d.aufgaben.push({ id: uid(), ...w, erledigt: null, angelegt: new Date().toISOString(), von: wer() });
-        else Object.assign(d.aufgaben.find((x) => x.id === a.id), w);
-      });
-      dlg.close(); status("Gesichert"); render();
+      await speichern((d) => ablegen(d, w));
+      dlg.close();
+      if (w.datum && aktuellerBereich() === "kalender") { A.tag = w.datum; A.monat = w.datum.slice(0, 7); }
+      status(w.mitHaken ? "Gesichert · bleibt, bis abgehakt" : "Gesichert");
+      render();
     } catch (err) { fehler(err); }
   });
 }
@@ -411,7 +425,7 @@ function binde(main) {
   $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
   $$("#m-design button", main).forEach((b) => b.addEventListener("click", () => { LS.set("design", b.dataset.w); design(); render(); }));
 }
-$(".plus").addEventListener("click", () => (aktuellerBereich() === "aufgaben" ? aufgabeBlatt(null) : neuWahl()));
+$(".plus").addEventListener("click", () => eintragBlatt(null, true));
 
 /* ---------- Meldungen ---------- */
 function status(t, istFehler = false, aktion = null) {

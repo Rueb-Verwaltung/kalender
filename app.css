@@ -491,3 +491,23 @@ a.zeile { color: inherit; text-decoration: none; }
 .vorschau-tabelle td { padding: 7px 8px; border-top: 1px solid var(--linie); vertical-align: top; }
 .vorschau-tabelle td:nth-child(n+2) { white-space: nowrap; color: var(--text-2); }
 .vorschau-tabelle small { display: block; color: var(--text-2); }
+
+/* Ein Formular: Schalter „Bleibt, bis abgehakt“ und aufklappbare Zusatzangaben */
+.leise { color: var(--text-2); font-size: 13px; }
+.schalter-feld { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; margin: 12px 0;
+  background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); cursor: pointer; }
+.schalter-feld .e-text { flex: 1; min-width: 0; font-weight: 500; }
+.schalter-feld .e-sub { display: block; font-weight: 400; font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.schalter { -webkit-appearance: none; appearance: none; flex: none; width: 52px; height: 32px; border-radius: 16px; margin: 0;
+  background: var(--linie); position: relative; cursor: pointer; transition: background .15s; }
+.schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+.schalter:checked { background: var(--akzent); }
+.schalter:checked::after { transform: translateX(20px); background: var(--grund); }
+.schalter:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.mehr-angaben { margin-top: 12px; }
+.mehr-angaben > summary { list-style: none; display: flex; align-items: center; min-height: 50px; padding: 6px 14px; color: var(--text-2); cursor: pointer; }
+.mehr-angaben > summary::-webkit-details-marker { display: none; }
+.mehr-angaben > summary::after { content: "+"; margin-left: auto; font-size: 20px; }
+.mehr-angaben[open] > summary::after { content: "–"; }
+.mehr-angaben > .feld { border-top: 1px solid var(--linie); }
