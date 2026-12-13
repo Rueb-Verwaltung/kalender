@@ -70,6 +70,10 @@ function bereichFarbe(bereich) {
   let h = 0; for (const c of bereich) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return FARBEN[h % FARBEN.length];
 }
+// Farbe gehört der Person: Peter blau, Jana grün, beide blau-grün, ohne Zuständigkeit grau
+const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#5b9cf5,#4cc38a" };
+function personFarbe(p) { return PERSON_FARBE[p] || "#9a9a9a"; }
+function personFlaeche(p) { const f = personFarbe(p); return f.includes(",") ? `linear-gradient(135deg,${f})` : f; }
 function personKurz(p) { return p === "Peter & Jana" ? "P+J" : p === "Peter" ? "P" : p === "Jana" ? "J" : ""; }
 
 /* ---------- Import ---------- */
@@ -249,10 +253,10 @@ function cockpitDaten(d = S.daten) {
   const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
   for (const a of d.aufgaben) {
     if (a.erledigt || !a.faellig || a.faellig > bis) continue;
-    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: bereichFarbe(a.bereich), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, person: a.person || "", bereich: a.bereich || "", farbe: personFarbe(a.person), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
   }
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
-    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: bereichFarbe(t.bereich), ueberfaellig: false });
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, person: t.person || "", bereich: t.bereich || "", farbe: personFarbe(t.person), ueberfaellig: false });
   }
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,

@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "1.2";
+const VERSION = "1.3";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -59,11 +59,13 @@ function standAktuell() {
 
 /* ---------- Kalender ---------- */
 // Kennzeichnung: Farbstreifen (Bereich) und Kürzel (Person)
-const farbStil = (bereich) => `style="--bf:${bereichFarbe(bereich)}"`;
-const personChip = (p) => personKurz(p) ? `<span class="chip" title="${esc(p)}">${personKurz(p)}</span>` : "";
+const farbStil = (person) => `style="--bf:${personFlaeche(person)}"`;
+// Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
+const etiketten = (art, bereich, person) => `<span class="etiketten"><span class="chip">${art}</span>${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
-  const b = [...new Set(liste.map((x) => x.bereich).filter(Boolean))].sort((a, c) => a.localeCompare(c, "de"));
-  return b.length ? `<div class="legende">${b.map((x) => `<span><i style="background:${bereichFarbe(x)}"></i>${esc(x)}</span>`).join("")}</div>` : "";
+  const da = new Set(liste.map((x) => x.person || ""));
+  const l = [["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Beide"], ["", "Ohne Zuständigkeit"]].filter(([p]) => da.has(p));
+  return l.length ? `<div class="legende">${l.map(([p, t]) => `<span><i style="background:${personFlaeche(p)}"></i>${t}</span>`).join("")}</div>` : "";
 }
 function viewKalender() {
   const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
@@ -76,7 +78,7 @@ function viewKalender() {
     const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe");
     zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}: ${termine.length} Termine, ${aufg.length} Aufgaben">
       <span class="kt-zahl">${+d.slice(8)}</span>
-      <span class="kt-punkte">${termine.slice(0, 3).map((x) => `<i class="p-termin" style="background:${bereichFarbe(x.t.bereich)}"></i>`).join("")}${aufg.slice(0, termine.length ? 2 : 3).map((x) => `<i class="p-aufgabe${x.a.faellig < h ? " ueber" : ""}" style="background:${bereichFarbe(x.a.bereich)}"></i>`).join("")}</span>
+      <span class="kt-punkte">${termine.slice(0, 3).map((x) => `<i class="p-termin" style="background:${personFlaeche(x.t.person)}"></i>`).join("")}${aufg.slice(0, termine.length ? 2 : 3).map((x) => `<i class="p-aufgabe${x.a.faellig < h ? " ueber" : ""}" style="background:${personFlaeche(x.a.person)}"></i>`).join("")}</span>
     </button>`;
   }
   const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
@@ -104,18 +106,18 @@ function viewKalender() {
 }
 function terminZeile(t, start) {
   const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
-  return `<li class="markiert" ${farbStil(t.bereich)}><button class="zeile" data-termin="${esc(t.id)}">
+  return `<li class="markiert" ${farbStil(t.person)}><button class="zeile" data-termin="${esc(t.id)}">
     <span class="z-zeit">${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
-    <span class="zeile-sub">${personChip(t.person)}${[t.ort, t.bereich, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</span></span>
+    <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 function aufgabeZeile(a) {
   const h = heute(), kl = a.faellig && a.faellig < h ? "neg" : a.faellig && a.faellig <= plusTage(h, 7) ? "bald" : "";
-  return `<li class="a-zeile markiert" ${farbStil(a.bereich)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
+  return `<li class="a-zeile markiert" ${farbStil(a.person)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${a.bereich ? `<span>${esc(a.bereich)}</span>` : ""}${personChip(a.person)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten("Aufgabe", a.bereich, a.person)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
