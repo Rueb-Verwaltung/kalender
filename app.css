@@ -256,7 +256,7 @@ table.rechnung tr.summe td { font-weight: 600; }
 .unten { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; pointer-events: none; }
 .unten > * { pointer-events: auto; }
 .meldung {
-  position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(100% + 82px); transform: translateX(-50%);   /* über Plus und Mikrofon (C13) */
   max-width: min(92vw, 480px); padding: 9px 14px; border-radius: 99px;
   background: var(--text); color: var(--grund); font-size: 14px; font-weight: 500; box-shadow: var(--schatten);
   opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -280,7 +280,7 @@ table.rechnung tr.summe td { font-weight: 600; }
 .wz-zeile { display: flex; gap: 8px; align-items: center; }
 .wz-zeile > * { min-width: 0; }
 .feld-klein {
-  height: 40px; border-radius: var(--r-klein); border: 1px solid var(--linie);
+  height: 44px; border-radius: var(--r-klein); border: 1px solid var(--linie);
   background: var(--flaeche-2); padding: 0 10px; font-size: 15px;
 }
 select.feld-klein { flex: 1; }
@@ -304,9 +304,11 @@ input.suche { flex: 1.4; }
 /* Segmente und Knöpfe */
 .segment { display: flex; background: var(--flaeche-2); border-radius: var(--r-klein); padding: 3px; gap: 2px; }
 .segment button {
-  flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--text-2);
+  flex: 1; min-height: 38px; border: 0; border-radius: 8px; background: none; color: var(--text-2);
   font-size: 14px; font-weight: 500; padding: 0 6px; white-space: nowrap;
 }
+.segment button { position: relative; min-width: 44px; }
+.segment button::after { content: ""; position: absolute; inset: -3px -1px; }   /* Tippfläche 44 px hoch (C13) */
 .segment button[aria-pressed="true"] { background: var(--seg-an); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 .knopf {
   display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px;
@@ -426,13 +428,13 @@ a.zeile { color: inherit; text-decoration: none; }
 .filter { display: flex; gap: 8px; margin: 0 0 10px; }
 .filter .segment { flex: 1; }
 .filter input, .filter select {
-  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: var(--r-klein);
+  flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--r-klein);
   border: 1px solid var(--linie); background: var(--flaeche); color: var(--text);
 }
 .kal { padding: 12px 10px 10px; }
 .kal-kopf { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; }
 .kal-kopf h2 { margin: 0; font-size: 17px; font-weight: 600; }
-.kal-pfeil { width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--flaeche-2); color: var(--text); display: grid; place-items: center; }
+.kal-pfeil { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--flaeche-2); color: var(--text); display: grid; place-items: center; }
 .kal-pfeil svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kal-wt, .kal-gitter { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .kal-wt span { text-align: center; font-size: 12px; color: var(--text-2); padding: 2px 0 6px; }
