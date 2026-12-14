@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.1";
+const VERSION = "2.2";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -547,6 +547,42 @@ async function vorschlagErledigen(datei, uebernehmen) {
   } catch (e) { fehler(e); }
 }
 
+// Bestätigte Sprachbefehle („sofort“): ohne Rückfrage übernehmen
+const normal = (s) => String(s || "").toLowerCase().replace(/[^a-zäöüß0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+function passendeAufgabe(titel) {
+  const q = normal(titel), offen = offeneAufgaben();
+  let best = null, punkte = 0;
+  for (const a of offen) {
+    const w = normal(a.titel), treffer = q.filter((x) => w.some((y) => y.startsWith(x) || x.startsWith(y))).length;
+    const p = treffer / Math.max(q.length, 1) + (a.faellig && a.faellig <= heute() ? 0.1 : 0);
+    if (treffer && p > punkte) { best = a; punkte = p; }
+  }
+  return punkte >= 0.5 ? best : null;
+}
+async function sofortAnwenden() {
+  const liste = (S.vorschlaege || []).filter((v) => v.sofort);
+  for (const v of liste) {
+    try {
+      if (v.sammlung === "abhaken") {
+        for (const e of v.eintraege) {
+          const a = passendeAufgabe(e.titel);
+          if (a) await erledigen(a.id); else status(`Keine offene Aufgabe zu „${e.titel}“ gefunden`, true);
+        }
+        await OD.loeschen(`${CFG.eingang}/${v.datei}`).catch(() => {});
+        S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
+        continue;
+      }
+      v.eintraege = v.eintraege.map((e) => {
+        if (!e.sprache) return e;
+        const s = schnellLesen(e.sprache);
+        return { titel: s.titel || e.sprache, datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: s.person, mitHaken: !istGeburtstag({ titel: s.titel }) || !s.datum };
+      });
+      await vorschlagErledigen(v.datei, true);
+    } catch (e) { fehler(e); }
+  }
+  if (liste.length) render();
+}
+
 function binde(main) {
   $$("[data-vs-ok]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsOk, true)));
   $$("[data-vs-weg]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsWeg, false)));
@@ -608,7 +644,7 @@ function zeigeLogin(text) {
   $("#btn-login").addEventListener("click", () => AUTH.anmelden());
 }
 async function neuLaden() {
-  try { await laden(); render(); }
+  try { await laden(); render(); await sofortAnwenden(); }
   catch (e) { if (e instanceof NichtAngemeldet) zeigeLogin(); else fehler(e); }
 }
 async function start() {
@@ -620,6 +656,7 @@ async function start() {
     if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
     else render();
     if (!wer()) ichWaehlen();
+    sofortAnwenden();
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
       if (ja) status("Monatliche Sicherung im OneDrive abgelegt");

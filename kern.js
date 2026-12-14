@@ -99,7 +99,7 @@ async function vorschlaegeLesen() {
   return (await Promise.all(dateien.map(async (f) => {
     try {
       const j = await (await fetch(f["@microsoft.graph.downloadUrl"], { cache: "no-store" })).json();
-      return j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege) ? { ...j, datei: f.name, eintraege: j.eintraege.filter((e) => e && e.titel) } : null;
+      return j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege) ? { ...j, datei: f.name, eintraege: j.eintraege.filter((e) => e && (e.titel || e.sprache)) } : null;
     } catch { return null; }
   }))).filter((v) => v && v.eintraege.length);
 }
