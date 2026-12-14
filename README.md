@@ -21,3 +21,7 @@ Code-Änderungen dürfen Inhalte (Aufgaben, Termine, Listen, Status) nie veränd
 ## Speicherort im OneDrive
 
 Alle App-Ordner liegen unter „Rüb-Verwaltung App“ (Unterordner Startseite, Kalender, Familie, Real Cash, Büro, Büro/Steuer, KI-Gedächtnis). Der Code nennt weiter die alten Pfade (z. B. „Kalender App/…“); `/ordner.js` lenkt sie um, sobald der neue Ordner existiert. Jeder Ordner wird einzeln geprüft, angelegt oder verschoben wird nichts. Test: `tests/ordner-test.js` im Repo der Startseite.
+
+## Abfallkalender (ab 2.7, C11)
+
+Mehr → „Abfallkalender importieren (.ics)“ liest den Abfuhrkalender als iCal-Datei. Pro Abfuhrtag entsteht eine Aufgabe am Vorabend um 19:00 („Restmüll + Papier rausstellen“) für Peter & Jana, Bereich „Müll“, mit Erinnerung genau zur Uhrzeit (`erinnern: -1`, neue Auswahl „zur Uhrzeit“). Mehrere Tonnen am selben Tag ergeben eine Aufgabe. Die Id `abfall-JJJJ-MM-TT` verhindert Doppelte bei erneutem Import (z. B. Kalender fürs neue Jahr). Vergangene Termine werden übersprungen. Abhaken wie jede Aufgabe: Der Verlauf vermerkt, wer es erledigt hat, der andere bekommt eine Meldung. Zusatzfelder `quelle: "abfallkalender"` und `abfuhr` (Abfuhrtag); ältere Versionen behalten sie. Ältere Versionen lesen `erinnern: -1` als „1 Minute danach“.

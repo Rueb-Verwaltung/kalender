@@ -241,7 +241,7 @@ function icsText(d) {
 }
 
 /* ---------- Export: .xlsx (ohne Vorlage, mit JSZip) ---------- */
-const ERINNERN = [["", "30 Min. vorher (Standard)"], ["15", "15 Min. vorher"], ["60", "1 Std. vorher"], ["1440", "1 Tag vorher"], ["0", "keine"]];
+const ERINNERN = [["", "30 Min. vorher (Standard)"], ["-1", "zur Uhrzeit"], ["15", "15 Min. vorher"], ["60", "1 Std. vorher"], ["1440", "1 Tag vorher"], ["0", "keine"]];
 const erinnernText = (x) => (x.zeit ? (ERINNERN.find(([w]) => w === String(x.erinnern ?? ""))?.[1] || "") : "");
 function skriptLaden(src) {
   return new Promise((ok, nein) => {
@@ -312,11 +312,35 @@ async function exportSchreiben(archiv = false) {
 const ERINNERN_STANDARD = 30;
 function erinnerungIso(datum, zeit, erinnern) {
   if (!datum || !zeit) return undefined;
-  const min = erinnern == null || erinnern === "" ? ERINNERN_STANDARD : +erinnern;
+  let min = erinnern == null || erinnern === "" ? ERINNERN_STANDARD : +erinnern;
   if (!min) return undefined;
+  if (min < 0) min = 0;   // -1 = genau zur Uhrzeit (C11, Müll am Vorabend 19 Uhr)
   const d = new Date(`${datum}T${zeit}:00`);   // Ortszeit des Geräts
   if (isNaN(d)) return undefined;
   return new Date(d.getTime() - min * 60e3).toISOString().slice(0, 19) + "Z";
+}
+
+/* ---------- Abfallkalender (C11) ----------
+   Liest eine .ics-Datei des Abfuhrkalenders. Pro Abfuhrtag entsteht eine Aufgabe am Vorabend,
+   19 Uhr, Erinnerung zur Uhrzeit, für Peter & Jana. Mehrere Tonnen am selben Tag = eine Aufgabe. */
+const MUELL_ZEIT = "19:00";
+function abfallAusIcs(text) {
+  const roh = String(text).replace(/\r?\n[ \t]/g, "");
+  const ent = (v) => v.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1").trim();
+  const tage = new Map();
+  for (const block of roh.split("BEGIN:VEVENT").slice(1)) {
+    const feld = (n) => { const m = new RegExp("^" + n + "(?:;[^:\\r\\n]*)?:(.*)$", "m").exec(block); return m ? m[1].trim() : ""; };
+    const start = /(\d{4})(\d{2})(\d{2})/.exec(feld("DTSTART"));
+    const titel = ent(feld("SUMMARY"));
+    if (!start || !titel) continue;
+    const tag = `${start[1]}-${start[2]}-${start[3]}`;
+    if (!tage.has(tag)) tage.set(tag, []);
+    if (!tage.get(tag).includes(titel)) tage.get(tag).push(titel);
+  }
+  return [...tage].sort(([a], [b]) => a.localeCompare(b)).map(([tag, arten]) => ({
+    id: "abfall-" + tag, titel: arten.join(" + ") + " rausstellen", faellig: plusTage(tag, -1), zeit: MUELL_ZEIT, zeitEnde: "",
+    erinnern: -1, person: "Peter & Jana", bereich: "Müll", notiz: "Abfuhr am " + tag.split("-").reverse().join(".") + " (Abfallkalender)",
+    erledigt: null, quelle: "abfallkalender", abfuhr: tag }));
 }
 
 /* ---------- Cockpit-Übergabe (Format „rueb-cockpit“ 1, siehe README) ---------- */

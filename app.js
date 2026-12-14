@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.6";
+const VERSION = "2.7";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -318,6 +318,8 @@ function viewMehr() {
   <div class="gruppe"><h2>Import</h2>
     <button class="eintrag" id="m-import"><span class="e-text">Aufgaben aus Excel importieren<span class="e-sub">Outlook-Export (Aufgabenbetreff, Fälligkeitsdatum, Kategorien) oder „Aufgaben aktuell.xlsx“ dieser App. Vorher sehen Sie eine Vorschau.</span></span>${ic("pfeil", "pfeil")}</button>
     <input type="file" id="m-datei" accept=".xlsx" hidden>
+    <button class="eintrag" id="m-abfall"><span class="e-text">Abfallkalender importieren (.ics)<span class="e-sub">Je Abfuhrtag eine Aufgabe am Vorabend um 19 Uhr mit Erinnerung, für Peter & Jana. Wer abhakt, wird vermerkt.</span></span>${ic("pfeil", "pfeil")}</button>
+    <input type="file" id="m-abfall-datei" accept=".ics,text/calendar" hidden>
   </div>
   <div class="gruppe"><h2>Daten</h2>
     <div class="eintrag"><span class="e-text">Datei im OneDrive<span class="e-sub">${esc(CFG.datei)} · ${d.termine.length} Termine, ${d.aufgaben.length} Aufgaben</span></span></div>
@@ -636,6 +638,29 @@ async function importieren(datei) {
   } catch (e) { fehler(e); }
 }
 
+// Abfallkalender (C11): nur künftige Abfuhrtage, schon vorhandene werden übersprungen
+async function abfallImportieren(datei) {
+  try {
+    const h = heute();
+    const neu = abfallAusIcs(await datei.text()).filter((a) => a.faellig >= h);
+    if (!neu.length) { status("Keine künftigen Abfuhrtermine in der Datei gefunden.", true); return; }
+    const ids = new Set(S.daten.aufgaben.map((a) => a.id));
+    const rein = neu.filter((a) => !ids.has(a.id)), doppelt = neu.length - rein.length;
+    const zeilenHtml = rein.slice(0, 200).map((a) => `<tr><td>${esc(a.titel)}</td><td>${wochentag(a.faellig)} ${datumDe(a.faellig)}, 19 Uhr</td></tr>`).join("");
+    const dlg = blattOeffnen(blattHtml("Abfallkalender – Vorschau", `
+      <p class="vorschau">${rein.length} Erinnerung${rein.length === 1 ? "" : "en"} am Vorabend werden angelegt${doppelt ? `, ${doppelt} sind schon vorhanden` : ""}.</p>
+      <div class="tabelle-rahmen"><table class="vorschau-tabelle"><thead><tr><th>Aufgabe</th><th>Wann</th></tr></thead><tbody>${zeilenHtml}</tbody></table></div>`,
+      `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer" ${rein.length ? "" : "disabled"}>${rein.length} übernehmen</button>`, "aform"));
+    $("#aform").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await speichern((d) => { const da = new Set(d.aufgaben.map((a) => a.id)); d.aufgaben.push(...rein.filter((a) => !da.has(a.id)).map((a) => ({ ...a, angelegt: new Date().toISOString(), von: wer() }))); });
+        dlg.close(); status(`${rein.length} Müll-Erinnerungen angelegt`); location.hash = "#aufgaben"; render();
+      } catch (err) { fehler(err); }
+    });
+  } catch (e) { fehler(e); }
+}
+
 /* ---------- Bedienung ---------- */
 /* ---------- Vorschläge (Post → Aufgabe, Claude) ---------- */
 const kurzDatum = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : "");
@@ -727,6 +752,8 @@ function binde(main) {
   $("#m-export", main)?.addEventListener("click", (e) => jetztExportieren(e.currentTarget));
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
+  $("#m-abfall", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
+  $("#m-abfall-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) abfallImportieren(e.target.files[0]); e.target.value = ""; });
   $("#m-laden", main)?.addEventListener("click", () => neuLaden());
   $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
   $$("#m-ich button", main).forEach((b) => b.addEventListener("click", () => { LS.set("ich", b.dataset.w); render(); }));
