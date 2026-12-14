@@ -571,3 +571,7 @@ a.zeile { color: inherit; text-decoration: none; }
 .a-zeile { touch-action: pan-y; }
 .a-zeile.wisch-ok { box-shadow: inset 6px 0 0 var(--pos); }
 .a-zeile.wisch-ok .haken { border-color: var(--pos); }
+
+/* C21: deutsche Anzeige unter Datum/Uhrzeit */
+.de-wert { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.de-wert:empty { display: none; }

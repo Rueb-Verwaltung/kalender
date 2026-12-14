@@ -350,7 +350,32 @@ function blattOeffnen(html, { dlg = $("#dlg"), klein = false } = {}) {
   dlg.innerHTML = html;
   $$("[data-zu]", dlg).forEach((b) => b.addEventListener("click", () => dlg.close()));
   if (!dlg.open) dlg.showModal();
+  deutscheAnzeige(dlg);
   return dlg;
+}
+// C21: Datum/Uhrzeit immer deutsch lesbar – auch wenn das Gerät auf Englisch steht (Auswahl bleibt nativ, gespeichert bleibt ISO)
+const WT_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+function deText(inp) {
+  const v = inp.value;
+  if (!v) return "";
+  if (inp.type === "date") { const [j, m, t] = v.split("-"); const w = new Date(+j, +m - 1, +t).getDay(); return `${WT_KURZ[w]}, ${t}.${m}.${j}`; }
+  if (inp.type === "time") return v.slice(0, 5) + " Uhr";
+  return "";
+}
+function deutscheAnzeige(dlg) {
+  const felder = $$('input[type="date"], input[type="time"]', dlg);
+  if (!felder.length) return;
+  const paare = felder.map((inp) => {
+    let sp = inp.nextElementSibling;
+    if (!sp || !sp.classList.contains("de-wert")) { sp = document.createElement("span"); sp.className = "de-wert"; sp.setAttribute("aria-hidden", "true"); inp.after(sp); }
+    return [inp, sp];
+  });
+  const auffrischen = () => paare.forEach(([inp, sp]) => { const t = deText(inp); if (sp.textContent !== t) sp.textContent = t; });
+  auffrischen();
+  dlg.addEventListener("input", auffrischen); dlg.addEventListener("change", auffrischen);
+  // Werte, die per Code gesetzt werden (Sprachbefehl, Kurzeingabe), lösen kein Ereignis aus
+  clearInterval(dlg._deTakt);
+  dlg._deTakt = setInterval(() => { if (!dlg.open) { clearInterval(dlg._deTakt); return; } auffrischen(); }, 300);
 }
 const blattOffen = () => $("#dlg").open || $("#dlg2").open;
 function frage(titel, text, { ja = "Ja" } = {}) {
