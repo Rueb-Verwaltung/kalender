@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.5";
+const VERSION = "2.6";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -118,7 +118,24 @@ function viewWoche() {
     ${ansichtWahl()}
     ${start > h || ende < h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}</div>${tage}`;
 }
+// Reiter „Kalender“: Suchfeld oben; mit Suchbegriff Trefferliste statt Monat/Woche (C19)
 function viewKalender() {
+  const feld = `<div class="filter"><input type="search" id="f-suche" placeholder="Termine und Aufgaben suchen" value="${esc(A.suche)}" autocomplete="off"></div>`;
+  return feld + (A.suche.trim() ? kalenderTreffer() : kalenderAnsicht());
+}
+function kalenderTreffer() {
+  const q = A.suche.trim().toLowerCase(), h = heute();
+  const passt = (x) => `${x.titel} ${x.notiz || ""} ${x.bereich || ""} ${x.ort || ""} ${x.person || ""}`.toLowerCase().includes(q);
+  const termine = S.daten.termine.filter(passt).map((t) => {
+    const n = vorkommen(t, h, plusTage(h, 730))[0];
+    return { t, start: n ? n.start : t.datum, kommt: !!n };
+  }).sort((a, b) => (b.kommt - a.kommt) || (a.kommt ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start))).slice(0, 30);
+  const aufg = offeneAufgaben().filter(passt).slice(0, 30);
+  if (!termine.length && !aufg.length) return `<div class="karte"><p class="leer">Nichts gefunden für „${esc(A.suche.trim())}“.</p></div>`;
+  return `${termine.length ? `<div class="karte"><div class="karte-kopf"><h2>Termine</h2><span class="neben">${termine.length}</span></div><ul class="liste">${termine.map((x) => terminZeile(x.t, x.start, true)).join("")}</ul></div>` : ""}
+    ${aufg.length ? `<div class="karte"><div class="karte-kopf"><h2>Offene Aufgaben</h2><span class="neben">${aufg.length}</span></div><ul class="liste">${aufg.map((a) => aufgabeZeile(a)).join("")}</ul></div>` : ""}`;
+}
+function kalenderAnsicht() {
   if (A.ansicht === "woche") return viewWoche();
   const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
   const versatz = (zuDatum(erster).getUTCDay() + 6) % 7, start = plusTage(erster, -versatz);
@@ -173,8 +190,8 @@ function wvZeile(w) {
     <span class="zeile-sub"><span class="${kl}">${wochentag(w.datum)} ${datumDe(w.datum)}</span><span>im OneDrive öffnen</span>${etiketten("", "", w.person, w.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</a></li>`;
 }
-function terminZeile(t, start) {
-  const zeit = t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : "ganztägig";
+function terminZeile(t, start, mitDatum = false) {
+  const zeit = (mitDatum ? `${wochentag(start)} ${start.slice(8, 10)}.${start.slice(5, 7)}.${start.slice(2, 4)} ` : "") + (t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : mitDatum ? "" : "ganztägig");
   return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
     <span class="z-zeit"><i class="t-punkt" aria-hidden="true"></i>${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
@@ -214,6 +231,39 @@ function viewAufgaben() {
   ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map((a) => aufgabeZeile(a, { ohneArt: true })).join("")}</ul></div>`).join("")
     : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
   ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;
+}
+
+/* ---------- Wischen nach rechts hakt ab (C18) ----------
+   Nur waagerechte Bewegungen; Scrollen bleibt unberührt. Ab 90 px wird abgehakt wie mit dem Kreis. */
+function wischenBinden(main) {
+  $$(".a-zeile", main).forEach((li) => {
+    const haken = li.querySelector("[data-erledigt]");
+    if (!haken) return;
+    let x0 = 0, y0 = 0, dx = 0, aktiv = false, aus = false;
+    li.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; aktiv = false; aus = false; }, { passive: true });
+    li.addEventListener("touchmove", (e) => {
+      if (aus) return;
+      const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+      if (!aktiv) {
+        if (Math.abs(my) > 10 && Math.abs(my) >= Math.abs(mx)) { aus = true; return; }
+        if (mx > 12 && mx > Math.abs(my)) aktiv = true; else return;
+      }
+      dx = Math.max(0, mx);
+      li.style.transform = `translateX(${Math.min(dx, 160)}px)`;
+      li.classList.toggle("wisch-ok", dx > 90);
+    }, { passive: true });
+    li.addEventListener("touchend", () => {
+      if (!aktiv) return;
+      const ok = dx > 90;
+      li.style.transition = "transform .18s ease-out"; li.style.transform = "";
+      setTimeout(() => { li.style.transition = ""; li.classList.remove("wisch-ok"); }, 200);
+      // Den Klick, den der Browser nach dem Wischen auslöst, nicht als Öffnen werten
+      if (ok && !haken.disabled) haken.click();
+      const schlucken = (e) => { e.stopPropagation(); e.preventDefault(); };
+      li.addEventListener("click", schlucken, { capture: true });
+      setTimeout(() => li.removeEventListener("click", schlucken, { capture: true }), 400);
+    });
+  });
 }
 
 /* ---------- Zuruf (C43) ----------
@@ -609,7 +659,7 @@ async function vorschlagErledigen(datei, uebernehmen) {
       }
     });
     await OD.loeschen(`${CFG.eingang}/${datei}`).catch(() => {});
-    if (uebernehmen) for (const e of v.eintraege) if (e.zuruf && e.person && e.person !== (e.von || v.von)) melden([e.person], `Zuruf von ${e.von || v.von || wer()}: ${e.titel}`);
+    if (uebernehmen) for (const e of v.eintraege) if (e.zuruf && !e.gemeldet && e.person && e.person !== (e.von || v.von)) melden([e.person], `Zuruf von ${e.von || v.von || wer()}: ${e.titel}`);
     S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
     status(uebernehmen ? `${v.eintraege.length} übernommen` : "Vorschlag verworfen");
     render();
@@ -644,7 +694,7 @@ async function sofortAnwenden() {
       v.eintraege = v.eintraege.map((e) => {
         if (!e.sprache) return e;
         const s = schnellLesen(e.sprache);
-        if (e.zuruf) { const tt = String(s.titel || e.sprache).trim(); return { titel: tt.charAt(0).toUpperCase() + tt.slice(1), datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: e.person, von: e.von, zuruf: true, mitHaken: true }; }
+        if (e.zuruf) { const tt = String(s.titel || e.sprache).trim(); return { titel: tt.charAt(0).toUpperCase() + tt.slice(1), datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: e.person, von: e.von, zuruf: true, gemeldet: !!e.gemeldet, mitHaken: true }; }
         return { titel: s.titel || e.sprache, datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: s.person, mitHaken: !istGeburtstag({ titel: s.titel }) || !s.datum };
       });
       await vorschlagErledigen(v.datei, true);
@@ -673,6 +723,7 @@ function binde(main) {
     b.classList.add("an"); b.disabled = true;
     try { await erledigen(b.dataset.erledigt); render(); } catch (e) { fehler(e); b.classList.remove("an"); b.disabled = false; }
   }));
+  wischenBinden(main);
   $("#m-export", main)?.addEventListener("click", (e) => jetztExportieren(e.currentTarget));
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
