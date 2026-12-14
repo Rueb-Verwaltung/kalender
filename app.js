@@ -566,7 +566,7 @@ async function sofortAnwenden() {
       if (v.sammlung === "abhaken") {
         for (const e of v.eintraege) {
           const a = passendeAufgabe(e.titel);
-          if (a) await erledigen(a.id); else status(`Keine offene Aufgabe zu „${e.titel}“ gefunden`, true);
+          if (a) await erledigen(a.id);  // sonst betrifft es eine Liste oder Routine (Familie)
         }
         await OD.loeschen(`${CFG.eingang}/${v.datei}`).catch(() => {});
         S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
