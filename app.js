@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.2";
+const VERSION = "2.3";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -44,7 +44,7 @@ async function melden(an, text) {
 }
 
 // Ansicht-Zustand (nur auf diesem Gerät)
-const A = { monat: heute().slice(0, 7), tag: heute(), bereich: "", suche: "" };
+const A = { monat: heute().slice(0, 7), tag: heute(), bereich: "", suche: "", ansicht: LS.get("ansicht", "monat") };
 
 /* ---------- Auswertungen ---------- */
 const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
@@ -95,7 +95,27 @@ function legende(liste) {
     ["Kinder", "Kinder", personFlaeche("Kinder")], ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", "var(--p-geb)"], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
   return l.length ? `<div class="legende">${l.map(([, t, f]) => `<span><i style="background:${f}"></i>${t}</span>`).join("")}</div>` : "";
 }
+const ansichtWahl = () => `<div class="segment k-ansicht" role="group" aria-label="Ansicht"><button type="button" data-ansicht="monat" aria-pressed="${A.ansicht !== "woche"}">Monat</button><button type="button" data-ansicht="woche" aria-pressed="${A.ansicht === "woche"}">Woche</button></div>`;
+// Woche: sieben Tage untereinander, jeder Eintrag direkt anklickbar
+function viewWoche() {
+  const h = heute(), start = plusTage(A.tag, -((zuDatum(A.tag).getUTCDay() + 6) % 7)), ende = plusTage(start, 6);
+  const e = eintraegeVon(start, ende);
+  const kw = (() => { const d = zuDatum(plusTage(start, 3)), j = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return 1 + Math.round(((d - j) / 864e5 - 3 + ((j.getUTCDay() + 6) % 7)) / 7); })();
+  let tage = "";
+  for (let i = 0; i < 7; i++) {
+    const d = plusTage(start, i), l = [...(e.get(d) || [])].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
+    tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.length || ""}</span></div>
+      ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
+  }
+  return `<div class="karte kal"><div class="kal-kopf">
+      <button type="button" class="kal-pfeil" id="w-zurueck" aria-label="Vorige Woche">${ic("links")}</button>
+      <h2>KW ${kw} · ${datumDe(start).slice(0, 6)}–${datumDe(ende)}</h2>
+      <button type="button" class="kal-pfeil" id="w-vor" aria-label="Nächste Woche">${ic("pfeil")}</button></div>
+    ${ansichtWahl()}
+    ${start > h || ende < h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}</div>${tage}`;
+}
 function viewKalender() {
+  if (A.ansicht === "woche") return viewWoche();
   const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
   const versatz = (zuDatum(erster).getUTCDay() + 6) % 7, start = plusTage(erster, -versatz);
   const ende = plusTage(start, 41), h = heute();
@@ -123,6 +143,7 @@ function viewKalender() {
     <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
     <div class="kal-gitter">${zellen}</div>
     ${legende(imMonat)}
+    ${ansichtWahl()}
     ${A.monat !== h.slice(0, 7) || A.tag !== h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}
   </div>
   <div class="karte">
@@ -565,7 +586,7 @@ async function sofortAnwenden() {
     try {
       if (v.sammlung === "abhaken") {
         for (const e of v.eintraege) {
-          const a = passendeAufgabe(e.titel);
+          const a = (e.id && offeneAufgaben().find((x) => x.id === e.id)) || passendeAufgabe(e.titel);
           if (a) await erledigen(a.id);  // sonst betrifft es eine Liste oder Routine (Familie)
         }
         await OD.loeschen(`${CFG.eingang}/${v.datei}`).catch(() => {});
@@ -590,6 +611,9 @@ function binde(main) {
   $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
   $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });
   $("#k-vor", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", 1).slice(0, 7); render(); });
+  $$(".k-ansicht button", main).forEach((b) => b.addEventListener("click", () => { A.ansicht = b.dataset.ansicht; LS.set("ansicht", A.ansicht); render(); }));
+  $("#w-zurueck", main)?.addEventListener("click", () => { A.tag = plusTage(A.tag, -7); A.monat = A.tag.slice(0, 7); render(); });
+  $("#w-vor", main)?.addEventListener("click", () => { A.tag = plusTage(A.tag, 7); A.monat = A.tag.slice(0, 7); render(); });
   $("#k-heute", main)?.addEventListener("click", () => { A.tag = heute(); A.monat = A.tag.slice(0, 7); render(); });
   $$("[data-tag]", main).forEach((b) => b.addEventListener("click", () => { A.tag = b.dataset.tag; if (A.tag.slice(0, 7) !== A.monat) A.monat = A.tag.slice(0, 7); render(); }));
   $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin))));

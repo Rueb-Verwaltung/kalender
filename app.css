@@ -546,3 +546,8 @@ a.zeile { color: inherit; text-decoration: none; }
 .vorschau-liste { margin: 0 0 12px; padding-left: 20px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
 .knopf-reihe { display: flex; gap: 8px; }
 .knopf-reihe .knopf { flex: 1 1 0; }
+
+/* Monat/Woche */
+.k-ansicht { margin: 10px 0 2px; }
+.woche-tag.heute { border-color: var(--akzent); }
+.woche-tag .leer { margin: 0; padding: 4px 0; }
