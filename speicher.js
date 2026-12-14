@@ -79,7 +79,8 @@ const AUTH = {
 
 /* ---------- Microsoft Graph ---------- */
 const GRAPH = "https://graph.microsoft.com/v1.0/me/drive";
-const pfadUrl = (pfad) => `${GRAPH}/root:/${pfad.split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
+const op = (p) => (window.ORDNER ? ORDNER.pfad(p) : p);  // Speicherort nach Ordner-Umzug (ordner.js)
+const pfadUrl = (pfad) => `${GRAPH}/root:/${op(pfad).split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
 
 async function graph(url, { method = "GET", body, headers = {} } = {}) {
   const tok = await AUTH.token();
@@ -158,6 +159,7 @@ const leer = () => ({ version: 1, termine: [], aufgaben: [], verlauf: [], export
 const S = { daten: null, etag: null, geladenUm: 0 };
 
 async function laden() {
+  await window.ORDNER?.klaeren(await AUTH.token());
   const j = await OD.jsonLesen(CFG.datei);
   S.daten = { ...leer(), ...(j?.daten || {}) };
   S.etag = j?.etag || null;
