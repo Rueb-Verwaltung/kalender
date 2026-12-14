@@ -117,8 +117,22 @@ const OD = {
     const res = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
     if (!res.ok) throw new Error(`„${pfad}“ konnte nicht geladen werden (${res.status})`);
     const text = await res.text();
-    try { return { daten: JSON.parse(text), etag: meta.eTag }; }
+    try { return { daten: JSON.parse(text), etag: meta.eTag, text }; }
     catch { throw new Error(`„${pfad}“ ist keine gültige JSON-Datei.`); }
+  },
+  // Datensicherung: einmal je Sitzung vor dem ersten Speichern den bisherigen Stand nach
+  // „<Ordner>/Sicherung/<Name>-JJJJ-MM-TT.json“ kopieren. Gibt es die Datei des Tages schon, bleibt sie.
+  // Fehler blockieren das Speichern nicht.
+  async sichern(pfad, text) {
+    const tag = new Date().toLocaleDateString("sv"), schl = pfad + tag;
+    if (!text || OD._gesichert?.[schl]) return;
+    try {
+      const teile = pfad.split("/"), name = teile.pop().replace(/\.json$/, "");
+      const ordner = [...teile, "Sicherung"].join("/");
+      await this.ordnerSicher(ordner);
+      await graph(`${pfadUrl(`${ordner}/${name}-${tag}.json`)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: "PUT", body: text, headers: { "Content-Type": "application/json" } });
+    } catch (e) { if (!(e instanceof Konflikt) && !/409|exist/i.test(String(e.message))) { console.warn("Sicherung", e); return; } }
+    (OD._gesichert ||= {})[schl] = true;
   },
   async jsonSchreiben(pfad, daten, etag) {
     const h = etag ? { "If-Match": etag } : {};
@@ -134,6 +148,12 @@ const OD = {
 };
 
 /* ---------- Daten ---------- */
+/* ---------- Datenerhalt ab Go-Live ----------
+   DATENFORMAT zählt nur hoch, wenn sich der Aufbau der Datei ändert (nur ergänzen, nie umbenennen).
+   Findet eine ältere App eine neuere Datei, speichert sie nicht – sonst gingen neue Felder verloren. */
+const DATENFORMAT = 1;
+const NEUERE_DATEN = "Deine Daten wurden mit einer neueren App-Version gespeichert. Bitte die App neu laden (Seite aktualisieren), dann klappt das Speichern wieder.";
+const zuNeu = (d) => Number(d?.version || 1) > DATENFORMAT;
 const leer = () => ({ version: 1, termine: [], aufgaben: [], verlauf: [], export: null });
 const S = { daten: null, etag: null, geladenUm: 0 };
 
@@ -141,6 +161,8 @@ async function laden() {
   const j = await OD.jsonLesen(CFG.datei);
   S.daten = { ...leer(), ...(j?.daten || {}) };
   S.etag = j?.etag || null;
+  S.text = j?.text || null;
+  S.nurLesen = zuNeu(S.daten);
   S.geladenUm = Date.now();
   try { S.vorschlaege = await vorschlaegeLesen(); } catch (e) { console.warn("Eingang", e); S.vorschlaege = S.vorschlaege || []; }
   try { S.wv = await wiedervorlagenLesen(); } catch (e) { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }
@@ -149,12 +171,15 @@ async function laden() {
 // Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden
 async function speichern(mutator) {
   for (let versuch = 0; versuch < 3; versuch++) {
+    if (S.nurLesen) throw new Error(NEUERE_DATEN);
     const kopie = structuredClone(S.daten);
     const erg = mutator(kopie);
     try {
       if (!S.etag) await OD.ordnerSicher(CFG.datei.split("/").slice(0, -1).join("/"));
+      else await OD.sichern(CFG.datei, S.text);
       S.etag = await OD.jsonSchreiben(CFG.datei, kopie, S.etag);
       S.daten = kopie;
+      S.text = JSON.stringify(kopie, null, 1);
       exportBald();
       return erg;
     } catch (e) {
