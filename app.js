@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.4";
+const VERSION = "2.5";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -603,11 +603,13 @@ async function vorschlagErledigen(datei, uebernehmen) {
     if (uebernehmen) await speichern((d) => {
       for (const e of v.eintraege) {
         const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
+        if (e.zuruf) basis.zuruf = true;
         if (e.mitHaken === false && e.datum) d.termine.push({ ...basis, datum: e.datum, ende: "" });
         else d.aufgaben.push({ ...basis, faellig: e.datum || "", erledigt: null });
       }
     });
     await OD.loeschen(`${CFG.eingang}/${datei}`).catch(() => {});
+    if (uebernehmen) for (const e of v.eintraege) if (e.zuruf && e.person && e.person !== (e.von || v.von)) melden([e.person], `Zuruf von ${e.von || v.von || wer()}: ${e.titel}`);
     S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
     status(uebernehmen ? `${v.eintraege.length} übernommen` : "Vorschlag verworfen");
     render();
@@ -642,6 +644,7 @@ async function sofortAnwenden() {
       v.eintraege = v.eintraege.map((e) => {
         if (!e.sprache) return e;
         const s = schnellLesen(e.sprache);
+        if (e.zuruf) { const tt = String(s.titel || e.sprache).trim(); return { titel: tt.charAt(0).toUpperCase() + tt.slice(1), datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: e.person, von: e.von, zuruf: true, mitHaken: true }; }
         return { titel: s.titel || e.sprache, datum: s.datum, zeit: s.zeit, zeitEnde: s.zeitEnde, person: s.person, mitHaken: !istGeburtstag({ titel: s.titel }) || !s.datum };
       });
       await vorschlagErledigen(v.datei, true);

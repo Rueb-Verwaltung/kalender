@@ -335,7 +335,9 @@ function cockpitDaten(d = S.daten) {
   for (const f of feiertageZwischen(h, bis)) e.push({ id: f.id, art: "termin", titel: f.titel, datum: f.datum, bereich: "Feiertag", farbe: "#8a8884", ueberfaellig: false });
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
-    zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e };
+    zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e,
+    // Offene Zurufe (C43/C56) für die Pinnwand der Startseite, auch ohne Datum
+    zurufe: d.aufgaben.filter((a) => a.zuruf && !a.erledigt).map((a) => ({ id: a.id, titel: a.titel, an: a.person || "", von: a.von || "", datum: a.faellig || undefined, angelegt: a.angelegt })) };
 }
 async function cockpitSchreiben() {
   if (!CFG.cockpit) return;
