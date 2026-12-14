@@ -551,3 +551,13 @@ a.zeile { color: inherit; text-decoration: none; }
 .k-ansicht { margin: 10px 0 2px; }
 .woche-tag.heute { border-color: var(--akzent); }
 .woche-tag .leer { margin: 0; padding: 4px 0; }
+
+/* Zuruf (C43) und Filter „Meine / Alle“ */
+.zuruf-zeile { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 10px; }
+.zuruf-zeile .segment { flex: 0 0 auto; }
+.zuruf-zeile .knopf { min-height: 44px; }
+.chip.zuruf-stand { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+.chip.zuruf-stand.pos { color: var(--pos); }
+.chip.zuruf-stand.warn { color: var(--schaetz); }
+.zuruf-zeile { flex-wrap: nowrap; }
+.zuruf-zeile .knopf { flex: 1; width: auto; margin: 0; }

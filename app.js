@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.3";
+const VERSION = "2.4";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -19,7 +19,9 @@ const aktuellerBereich = () => { const h = location.hash.slice(1); return BEREIC
 const konto = () => LS.get("konto", null);
 // Gemeinsames Microsoft-Konto: wer am Gerät sitzt, wird einmal pro Gerät gewählt (für „von“, Kommentare, Meldungen)
 const ICH = ["Peter", "Jana"];
-const wer = () => LS.get("ich", "");
+// Person dieses Geräts: im Kalender gewählt, sonst die auf der Startseite gewählte (gleiche Adresse)
+const geraetePerson = () => { try { const n = JSON.parse(localStorage.getItem("rb.person") || '""'); return ICH.includes(n) ? n : ""; } catch { return ""; } };
+const wer = () => LS.get("ich", "") || geraetePerson();
 function ichWaehlen(danach) {
   const dlg = blattOeffnen(blattHtml("Wer nutzt dieses Gerät?",
     `<p class="vorschau" style="margin:0 4px 12px">Damit Kommentare und Meldungen den richtigen Absender tragen. Ändern unter Mehr → Dieses Gerät.</p>
@@ -44,7 +46,9 @@ async function melden(an, text) {
 }
 
 // Ansicht-Zustand (nur auf diesem Gerät)
-const A = { monat: heute().slice(0, 7), tag: heute(), bereich: "", suche: "", ansicht: LS.get("ansicht", "monat") };
+const A = { monat: heute().slice(0, 7), tag: heute(), bereich: "", suche: "", ansicht: LS.get("ansicht", "monat"), wen: LS.get("wen", "meine") };
+// „Meine“: mir zugeordnet, uns beiden, der Familie oder niemandem
+const fuerMich = (a) => A.wen === "alle" || !wer() || !a.person || a.person === wer() || a.person === "Peter & Jana" || a.person === "Familie";
 
 /* ---------- Auswertungen ---------- */
 const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
@@ -190,7 +194,7 @@ function aufgabeZeile(a, opt) {
 /* ---------- Aufgaben ---------- */
 function viewAufgaben() {
   const h = heute(), w = plusTage(h, 7), m30 = plusTage(h, 30);
-  const l = offeneAufgaben().filter(passtFilter).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999") || a.titel.localeCompare(b.titel, "de"));
+  const l = offeneAufgaben().filter(passtFilter).filter(fuerMich).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999") || a.titel.localeCompare(b.titel, "de"));
   const gruppen = [
     ["Überfällig", l.filter((a) => a.faellig && a.faellig < h)],
     ["Heute", l.filter((a) => a.faellig === h)],
@@ -200,7 +204,9 @@ function viewAufgaben() {
     ["Ohne Datum", l.filter((a) => !a.faellig)],
   ].filter(([, x]) => x.length);
   const fertig = S.daten.aufgaben.filter((a) => a.erledigt && passtFilter(a)).sort((a, b) => b.erledigt.localeCompare(a.erledigt)).slice(0, 30);
-  return `<div class="filter">
+  return `${wer() ? `<div class="zuruf-zeile"><div class="segment" role="group" aria-label="Wessen Aufgaben"><button type="button" data-wen="meine" aria-pressed="${A.wen !== "alle"}">Meine</button><button type="button" data-wen="alle" aria-pressed="${A.wen === "alle"}">Alle</button></div>
+    <button type="button" class="knopf" id="zuruf-neu">Zuruf an ${esc(ICH.filter((p) => p !== wer()).join(" & "))}</button></div>${zurufeHtml()}` : ""}
+  <div class="filter">
     <input type="search" id="f-suche" placeholder="Suchen" value="${esc(A.suche)}" autocomplete="off">
     <select id="f-bereich" aria-label="Bereich"><option value="">Alle Bereiche</option>${alleBereiche().map((b) => `<option ${A.bereich === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
   </div>
@@ -208,6 +214,46 @@ function viewAufgaben() {
   ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map((a) => aufgabeZeile(a, { ohneArt: true })).join("")}</ul></div>`).join("")
     : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
   ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;
+}
+
+/* ---------- Zuruf (C43) ----------
+   „Jana an Peter: bitte Müll rausbringen“ wird eine Aufgabe für Peter (zuruf: true, von: Jana) mit Meldung.
+   Die Absenderin sieht oben in „Aufgaben“, ob offen, geplant (Datum gesetzt) oder erledigt. */
+function zurufStand(a) {
+  if (a.erledigt) return { t: `erledigt ${datumDe(String(a.erledigt).slice(0, 10))}`, k: "pos" };
+  if (a.faellig) return { t: `geplant ${datumDe(a.faellig)}`, k: "" };
+  return { t: "offen", k: "warn" };
+}
+function zurufeHtml() {
+  const grenze = plusTage(heute(), -14);
+  const l = S.daten.aufgaben.filter((a) => a.zuruf && a.von === wer() && a.person !== wer() && (!a.erledigt || String(a.erledigt).slice(0, 10) >= grenze))
+    .sort((a, b) => String(b.angelegt).localeCompare(String(a.angelegt))).slice(0, 8);
+  if (!l.length) return "";
+  return `<div class="karte"><div class="karte-kopf"><h2>Meine Zurufe</h2><span class="neben">${l.filter((a) => !a.erledigt).length} offen</span></div><ul class="liste">${l.map((a) => {
+    const s = zurufStand(a);
+    return `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel${a.erledigt ? " erledigt" : ""}">${esc(a.titel)}</span><span class="zeile-sub"><span>an ${esc(a.person)}</span></span></span><span class="chip zuruf-stand ${s.k}">${esc(s.t)}</span></button></li>`;
+  }).join("")}</ul></div>`;
+}
+function zurufOeffnen() {
+  const andere = ICH.filter((p) => p !== wer());
+  const dlg = blattOeffnen(blattHtml("Zuruf",
+    `<div class="feldgruppe"><div class="feld"><label for="z-an">An</label><select id="z-an">${andere.map((p) => `<option>${esc(p)}</option>`).join("")}</select></div>
+     <div class="feld block"><label for="z-text">Was soll erledigt werden?</label><textarea id="z-text" rows="2" placeholder="z. B. Bitte Müll rausbringen"></textarea></div>
+     <div class="feld"><label for="z-datum">Bis wann? (optional)</label><input type="date" id="z-datum"></div></div>
+     <p class="hinweis" style="margin:4px 4px 0">Wird eine Aufgabe für die Person, mit Mitteilung. Du siehst hier, ob sie offen, geplant oder erledigt ist.</p>
+     <p class="hinweis neg" id="z-fehler" role="alert" style="margin:4px"></p>`,
+    `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer">Senden</button>`, "zform"), { klein: true });
+  $("#z-text", dlg).focus();
+  $("#zform", dlg).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const titel = $("#z-text", dlg).value.trim(), an = $("#z-an", dlg).value, datum = $("#z-datum", dlg).value;
+    if (!titel) { $("#z-fehler", dlg).textContent = "Bitte eintragen, was erledigt werden soll."; return; }
+    try {
+      await speichern((d) => { d.aufgaben.push({ id: uid(), angelegt: new Date().toISOString(), von: wer(), titel, faellig: datum, zeit: "", zeitEnde: "", ort: "", person: an, bereich: "", notiz: "", rhythmus: null, erinnern: null, zuruf: true }); });
+      dlg.close(); status(`Zuruf an ${an} gesendet`); render();
+      melden([an], `Zuruf von ${wer()}: ${titel}${datum ? ` (bis ${datumDe(datum)})` : ""}`);
+    } catch (err) { fehler(err); }
+  });
 }
 
 /* ---------- Mehr ---------- */
@@ -608,6 +654,8 @@ function binde(main) {
   $$("[data-vs-ok]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsOk, true)));
   $$("[data-vs-weg]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsWeg, false)));
   $("#f-bereich", main)?.addEventListener("change", (e) => { A.bereich = e.target.value; render(); });
+  $$("[data-wen]", main).forEach((b) => b.addEventListener("click", () => { A.wen = b.dataset.wen; LS.set("wen", A.wen); render(); }));
+  $("#zuruf-neu", main)?.addEventListener("click", zurufOeffnen);
   $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
   $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });
   $("#k-vor", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", 1).slice(0, 7); render(); });
