@@ -703,6 +703,43 @@ function passendeAufgabe(titel) {
   }
   return punkte >= 0.5 ? best : null;
 }
+// Sprachbefehl (C60): „Verschiebe Zahnarzt auf Freitag 10 Uhr“ · „Lösche Termin Zahnarzt“.
+// Nie still: Verschieben öffnet den Eintrag mit neuem Datum (Sichern tippt der Mensch), Löschen fragt wie der Knopf.
+function eintragSuchen(titel) {
+  const q = normal(titel); if (!q.length) return null;
+  const h = heute(), kand = [];
+  for (const t of S.daten.termine) {
+    const naechst = vorkommen(t, h, plusTage(h, 400))[0];
+    if (naechst) kand.push({ x: t, aufgabe: false, datum: naechst.start });
+  }
+  for (const a of offeneAufgaben()) kand.push({ x: a, aufgabe: true, datum: a.faellig || "9999" });
+  let best = null;
+  for (const k of kand) {
+    const w = normal(k.x.titel), treffer = q.filter((x) => w.some((y) => y.startsWith(x) || x.startsWith(y))).length;
+    const p = treffer / q.length;
+    if (p >= 0.5 && (!best || p > best.p || (p === best.p && k.datum < best.datum))) best = { ...k, p };
+  }
+  return best;
+}
+function auftragAusfuehren() {
+  let a = null;
+  try { a = JSON.parse(sessionStorage.getItem("rb.auftrag") || "null"); } catch { a = null; }
+  if (!a || a.modul !== "kalender" || !S.daten || Date.now() - (a.zeit || 0) > 10 * 60e3) return;
+  sessionStorage.removeItem("rb.auftrag");
+  const f = eintragSuchen(a.titel);
+  if (!f) { status(`„${a.titel}“ nicht gefunden – bitte in der Liste suchen.`, true); return; }
+  if (a.art === "verschieben") {
+    const dlg = eintragBlatt(f.x, f.aufgabe) || $("#dlg");
+    if (a.datum) $("#e-datum", dlg).value = a.datum;
+    if (a.uhrzeit) { $("#e-von", dlg).value = a.uhrzeit; $("#e-von", dlg).dispatchEvent(new Event("input", { bubbles: true })); $("#e-von", dlg).dispatchEvent(new Event("change", { bubbles: true })); }
+    status(`${f.x.rhythmus ? "Wiederholung: ändert die ganze Serie. " : ""}Neues Datum eingetragen – bitte prüfen und sichern`);
+  }
+  if (a.art === "loeschen") {
+    const dlg = eintragBlatt(f.x, f.aufgabe) || $("#dlg");
+    $("#e-loeschen", dlg)?.click();
+  }
+}
+document.addEventListener("rb-auftrag", () => setTimeout(auftragAusfuehren, 50));
 async function sofortAnwenden() {
   const liste = (S.vorschlaege || []).filter((v) => v.sofort);
   for (const v of liste) {
@@ -810,6 +847,7 @@ async function start() {
     else render();
     if (!wer()) ichWaehlen();
     sofortAnwenden();
+    auftragAusfuehren();
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
       if (ja) status("Monatliche Sicherung im OneDrive abgelegt");
