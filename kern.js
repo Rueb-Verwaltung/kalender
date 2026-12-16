@@ -74,6 +74,35 @@ function feiertageBW(j) {
     [`${j}-10-03`, "Tag der Deutschen Einheit"], [`${j}-11-01`, "Allerheiligen"], [`${j}-12-25`, "1. Weihnachtstag"], [`${j}-12-26`, "2. Weihnachtstag"],
   ].map(([datum, titel]) => ({ id: "fest:" + datum, datum, titel, fest: true })));
 }
+/* ---------- Schulferien Baden-Württemberg (C11, nur Anzeige) ----------
+   Stand vom 16.12.2026 aus OpenHolidays (Daten der Kultusministerien). Die App frischt die Liste einmal im Monat
+   im Browser auf (openholidaysapi.org) und legt sie im Gerätespeicher ab. Einzelne schulfreie Tage (z. B. Gründonnerstag)
+   sind dabei; bewegliche Ferientage legt jede Schule selbst fest und fehlen hier. */
+const SCHULFERIEN_BW = [
+  ["2026-07-30", "2026-09-12", "Sommerferien"],
+  ["2026-10-26", "2026-10-30", "Herbstferien"],
+  ["2026-10-31", "2026-10-31", "Reformationsfest"],
+  ["2026-12-23", "2027-01-09", "Weihnachtsferien"],
+  ["2027-03-25", "2027-03-25", "Gründonnerstag"],
+  ["2027-03-30", "2027-04-03", "Osterferien"],
+  ["2027-05-18", "2027-05-29", "Pfingstferien"],
+  ["2027-07-29", "2027-09-11", "Sommerferien"],
+  ["2027-11-02", "2027-11-06", "Herbstferien"],
+  ["2027-12-23", "2028-01-08", "Weihnachtsferien"],
+  ["2028-04-13", "2028-04-13", "Gründonnerstag"],
+  ["2028-04-18", "2028-04-22", "Osterferien"],
+  ["2028-06-06", "2028-06-17", "Pfingstferien"],
+  ["2028-07-27", "2028-09-09", "Sommerferien"]
+];
+let FERIEN_LISTE = SCHULFERIEN_BW;
+function ferienZwischen(von, bis) {
+  const aus = [];
+  for (const [start, ende, titel] of FERIEN_LISTE) {
+    if (ende < von || start > bis) continue;
+    for (let d = start > von ? start : von; d <= ende && d <= bis; d = plusTage(d, 1)) aus.push({ id: "ferien:" + start + ":" + d, datum: d, start, ende, titel });
+  }
+  return aus;
+}
 function feiertageZwischen(von, bis) {
   const aus = [];
   for (let j = +von.slice(0, 4); j <= +bis.slice(0, 4); j++) aus.push(...feiertageBW(j).filter((f) => f.datum >= von && f.datum <= bis));
@@ -357,6 +386,7 @@ function cockpitDaten(d = S.daten) {
   }
   for (const w of S.wv || []) if (w.datum <= bis) e.push({ id: w.id, art: "aufgabe", titel: "Wiedervorlage: " + w.titel, datum: w.datum, person: w.person, bereich: "Wiedervorlage", link: w.link, farbe: eintragFarbe(w), ueberfaellig: w.datum < h });
   for (const f of feiertageZwischen(h, bis)) e.push({ id: f.id, art: "termin", titel: f.titel, datum: f.datum, bereich: "Feiertag", farbe: "#8a8884", ueberfaellig: false });
+  for (const [start, ende, titel] of FERIEN_LISTE) if (start >= h && start <= bis) e.push({ id: "ferien:" + start, art: "termin", titel: start === ende ? `Schulfrei: ${titel}` : `${titel} beginnen`, datum: start, bis: ende !== start ? ende : undefined, bereich: "Schulferien", farbe: "#8a8884", ueberfaellig: false });
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
     zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e,

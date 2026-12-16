@@ -575,3 +575,8 @@ a.zeile { color: inherit; text-decoration: none; }
 /* C21: deutsche Anzeige unter Datum/Uhrzeit */
 .de-wert { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .de-wert:empty { display: none; }
+
+/* Schulferien BW (C11): Tage im Monat leicht in der Kinderfarbe unterlegt */
+.kt.ferien .kt-zahl { background: color-mix(in srgb, var(--p-kinder) 22%, transparent); }
+.kt.ferien.gewaehlt .kt-zahl { background: var(--akzent); }
+.t-punkt.ferien { background: var(--p-kinder); }

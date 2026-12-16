@@ -64,6 +64,7 @@ function eintraegeVon(von, bis) {
     if (a.faellig >= von && a.faellig <= bis) dazu(a.faellig, { art: "aufgabe", a });
   }
   if (!A.bereich && !A.suche) for (const f of feiertageZwischen(von, bis)) dazu(f.datum, { art: "fest", f });
+  if (!A.bereich && !A.suche) for (const f of ferienZwischen(von, bis)) dazu(f.datum, { art: "ferien", f });
   for (const w of (S.wv || []).filter((x) => x.datum >= von && x.datum <= bis && passtFilter(x))) dazu(w.datum, { art: "wv", w });
   return m;
 }
@@ -109,7 +110,7 @@ function viewWoche() {
   for (let i = 0; i < 7; i++) {
     const d = plusTage(start, i), l = [...(e.get(d) || [])].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
     tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.length || ""}</span></div>
-      ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
+      ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
   }
   return `<div class="karte kal"><div class="kal-kopf">
       <button type="button" class="kal-pfeil" id="w-zurueck" aria-label="Vorige Woche">${ic("links")}</button>
@@ -145,8 +146,8 @@ function kalenderAnsicht() {
   for (let i = 0; i < 42; i++) {
     const d = plusTage(start, i), liste = e.get(d) || [];
     const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe" || x.art === "wv");
-    const fest = liste.find((x) => x.art === "fest");
-    zellen += `<button type="button" class="kt${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
+    const fest = liste.find((x) => x.art === "fest"), ferien = liste.find((x) => x.art === "ferien");
+    zellen += `<button type="button" class="kt${ferien ? " ferien" : ""}${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}${ferien ? ", " + esc(ferien.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
       <span class="kt-zahl">${+d.slice(8)}</span>
       <span class="kt-punkte">${fest ? `<i class="p-fest"></i>` : ""}${termine.slice(0, fest ? 2 : 3).map((x) => `<i class="p-termin" style="background:${eintragFlaeche(x.t)}"></i>`).join("")}${aufg.slice(0, termine.length || fest ? 2 : 3).map((x) => { const y = x.a || x.w; return `<i class="p-aufgabe${(y.faellig || y.datum) < h ? " ueber" : ""}" style="background:${eintragFlaeche(y)}"></i>`; }).join("")}</span>
     </button>`;
@@ -170,16 +171,38 @@ function kalenderAnsicht() {
   <div class="karte">
     <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
     ${tagListe.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
-      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}
+      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}
       ${ueberfaellig.length || wvUeber.length ? `<li class="trenner">Überfällig</li>${wvUeber.map(wvZeile).join("")}${ueberfaellig.map((a) => aufgabeZeile(a)).join("")}` : ""}
     </ul>` : `<p class="leer">Nichts geplant.</p>`}
   </div>`;
 }
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
-const zeitSchluessel = (x) => { if (x.art === "fest") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
+const zeitSchluessel = (x) => { if (x.art === "fest" || x.art === "ferien") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
 function festZeile(f) {
   return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit"><i class="t-punkt fest" aria-hidden="true"></i>Feiertag</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>gesetzlich in Baden-Württemberg</span></span></span></span></li>`;
+}
+function ferienZeile(f) {
+  const tage = f.start === f.ende ? "schulfrei" : `${wochentag(f.start)} ${datumDe(f.start)} bis ${wochentag(f.ende)} ${datumDe(f.ende)}`;
+  return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit"><i class="t-punkt ferien" aria-hidden="true"></i>Schule</span>
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>${tage}</span></span></span></span></li>`;
+}
+// Schulferien einmal im Monat auffrischen (öffentliche Daten, keine Anmeldung); Fehler sind egal, dann gilt die eingebaute Liste
+function ferienLaden() {
+  const c = LS.get("schulferien", null);
+  if (c && Array.isArray(c.liste) && c.liste.length) FERIEN_LISTE = c.liste;
+  if (c && c.monat === heute().slice(0, 7)) return;
+  const von = `${+heute().slice(0, 4) - 1}-08-01`, bis = `${+heute().slice(0, 4) + 2}-12-31`;
+  fetch(`https://openholidaysapi.org/SchoolHolidays?countryIsoCode=DE&subdivisionCode=DE-BW&languageIsoCode=DE&validFrom=${von}&validTo=${bis}`, { headers: { accept: "application/json" } })
+    .then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const liste = (d || []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.startDate) && /^\d{4}-\d{2}-\d{2}$/.test(x.endDate))
+        .map((x) => [x.startDate, x.endDate, (x.name || []).find((n) => n.language === "DE")?.text || "Schulferien"]).sort((a, b) => a[0].localeCompare(b[0]));
+      if (liste.length < 4) return;
+      // bekannte ältere Einträge behalten, neue ergänzen
+      const alt = FERIEN_LISTE.filter(([s]) => s < liste[0][0]);
+      FERIEN_LISTE = [...alt, ...liste]; LS.set("schulferien", { monat: heute().slice(0, 7), liste: FERIEN_LISTE });
+      if (S.daten && !blattOffen()) render();
+    }).catch(() => {});
 }
 // Wiedervorlage: öffnet den Ordner im OneDrive; erledigt ist sie, wenn der Ordner dort weg oder umbenannt ist
 function wvZeile(w) {
@@ -894,6 +917,7 @@ async function start() {
     if (!wer()) ichWaehlen();
     sofortAnwenden();
     auftragAusfuehren();
+    ferienLaden();
     setTimeout(() => abfallImOrdner().catch((e) => console.warn("Abfallkalender", e)), 1500);
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
