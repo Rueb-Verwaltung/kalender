@@ -664,18 +664,22 @@ async function importieren(datei) {
 }
 
 // Abfallkalender (C11): nur künftige Abfuhrtage, schon vorhandene werden übersprungen
-async function abfallImportieren(datei) {
+async function abfallImportieren(datei, { text, quelle, stumm = false } = {}) {
   try {
     const h = heute();
-    const neu = abfallAusIcs(await datei.text()).filter((a) => a.faellig >= h);
-    if (!neu.length) { status("Keine künftigen Abfuhrtermine in der Datei gefunden.", true); return; }
+    const neu = abfallAusIcs(text ?? await datei.text()).filter((a) => a.faellig >= h);
+    if (!neu.length) { if (!stumm) status("Keine künftigen Abfuhrtermine in der Datei gefunden.", true); return; }
     const ids = new Set(S.daten.aufgaben.map((a) => a.id));
     const rein = neu.filter((a) => !ids.has(a.id)), doppelt = neu.length - rein.length;
+    if (stumm && !rein.length) return;
     const zeilenHtml = rein.slice(0, 200).map((a) => `<tr><td>${esc(a.titel)}</td><td>${wochentag(a.faellig)} ${datumDe(a.faellig)}, 19 Uhr</td></tr>`).join("");
     const dlg = blattOeffnen(blattHtml("Abfallkalender – Vorschau", `
+      ${quelle ? `<p class="vorschau">Im OneDrive liegt „${esc(quelle)}“.</p>` : ""}
       <p class="vorschau">${rein.length} Erinnerung${rein.length === 1 ? "" : "en"} am Vorabend werden angelegt${doppelt ? `, ${doppelt} sind schon vorhanden` : ""}.</p>
       <div class="tabelle-rahmen"><table class="vorschau-tabelle"><thead><tr><th>Aufgabe</th><th>Wann</th></tr></thead><tbody>${zeilenHtml}</tbody></table></div>`,
-      `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer" ${rein.length ? "" : "disabled"}>${rein.length} übernehmen</button>`, "aform"));
+      `<button type="button" class="knopf" ${quelle ? "id=\"abfall-spaeter\"" : "data-zu"}>${quelle ? "Später" : "Abbrechen"}</button><button type="submit" class="knopf primaer" ${rein.length ? "" : "disabled"}>${rein.length} übernehmen</button>`, "aform"));
+    // „Später“: eine Woche nicht mehr fragen; über Mehr → Abfallkalender jederzeit möglich
+    $("#abfall-spaeter", dlg)?.addEventListener("click", () => { LS.set("abfallSpaeter", plusTage(h, 7)); dlg.close(); });
     $("#aform").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -684,6 +688,23 @@ async function abfallImportieren(datei) {
       } catch (err) { fehler(err); }
     });
   } catch (e) { fehler(e); }
+}
+
+// Abfallkalender automatisch finden (C11): liegt im Kalender-Ordner eine Datei „Abfallkalender … .ics“
+// mit noch nicht übernommenen Abfuhrtagen, bietet die App sie einmal an – übernommen wird nur per Knopf.
+async function abfallImOrdner() {
+  if (blattOffen() || (LS.get("abfallSpaeter", "") || "") > heute()) return;
+  const ordner = CFG.datei.split("/").slice(0, -1).join("/");
+  const liste = await graph(`${pfadUrl(ordner)}:/children?$select=name,file&$top=200`);
+  const dateien = (liste?.value || []).filter((x) => x.file && /^abfallkalender.*\.ics$/i.test(x.name)).sort((a, b) => b.name.localeCompare(a.name));
+  for (const f of dateien) {
+    const meta = await graph(`${pfadUrl(`${ordner}/${f.name}`)}?select=id,@microsoft.graph.downloadUrl`);
+    if (!meta) continue;
+    const res = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
+    if (!res.ok) continue;
+    const text = await res.text(), h = heute(), ids = new Set(S.daten.aufgaben.map((a) => a.id));
+    if (abfallAusIcs(text).some((a) => a.faellig >= h && !ids.has(a.id))) { await abfallImportieren(null, { text, quelle: f.name, stumm: true }); return; }
+  }
 }
 
 /* ---------- Bedienung ---------- */
@@ -873,6 +894,7 @@ async function start() {
     if (!wer()) ichWaehlen();
     sofortAnwenden();
     auftragAusfuehren();
+    setTimeout(() => abfallImOrdner().catch((e) => console.warn("Abfallkalender", e)), 1500);
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
       if (ja) status("Monatliche Sicherung im OneDrive abgelegt");
