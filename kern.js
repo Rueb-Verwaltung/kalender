@@ -103,6 +103,23 @@ function ferienZwischen(von, bis) {
   }
   return aus;
 }
+/* ---------- Jahresdaten (C78) ----------
+   Was einmal im Jahr neu geladen werden muss. Die App erkennt selbst, wann es knapp wird – ohne KI:
+   Abfallkalender (letzter bekannter Abfuhrtag < 45 Tage voraus) und Schulferien (letzte bekannte Ferien < 270 Tage voraus). */
+const JAHRESDATEN_LINKS = {
+  abfall: "https://www.stockach.de/leben-und-service/buergerservice/abfall--und-abwasserbeseitigung",
+  ferien: "https://km.baden-wuerttemberg.de/de/service/ferientermine",
+};
+function jahresdaten(d = S.daten, h = heute()) {
+  const abfallBis = d.aufgaben.filter((a) => a.quelle === "abfallkalender" && a.abfuhr).map((a) => a.abfuhr).sort().pop() || "";
+  const ferienBis = FERIEN_LISTE.map((x) => x[1]).sort().pop() || "";
+  return [
+    { id: "abfall", titel: "Abfallkalender", bis: abfallBis, faellig: !abfallBis || abfallBis < plusTage(h, 45), link: JAHRESDATEN_LINKS.abfall,
+      hilfe: "Die Stadt veröffentlicht den Kalender fürs neue Jahr meist im November. Datei (.ics) in den Kalender-Ordner im OneDrive legen – die App bietet sie dann selbst an – oder unter Mehr → Abfallkalender importieren." },
+    { id: "ferien", titel: "Schulferien Baden-Württemberg", bis: ferienBis, faellig: !ferienBis || ferienBis < plusTage(h, 270), link: JAHRESDATEN_LINKS.ferien,
+      hilfe: "Lädt die App einmal im Monat selbst. Klappt das nicht, „Jetzt neu laden“ tippen oder die Termine beim Kultusministerium nachsehen." },
+  ];
+}
 function feiertageZwischen(von, bis) {
   const aus = [];
   for (let j = +von.slice(0, 4); j <= +bis.slice(0, 4); j++) aus.push(...feiertageBW(j).filter((f) => f.datum >= von && f.datum <= bis));
@@ -387,6 +404,7 @@ function cockpitDaten(d = S.daten) {
   for (const w of S.wv || []) if (w.datum <= bis) e.push({ id: w.id, art: "aufgabe", titel: "Wiedervorlage: " + w.titel, datum: w.datum, person: w.person, bereich: "Wiedervorlage", link: w.link, farbe: eintragFarbe(w), ueberfaellig: w.datum < h });
   for (const f of feiertageZwischen(h, bis)) e.push({ id: f.id, art: "termin", titel: f.titel, datum: f.datum, bereich: "Feiertag", farbe: "#8a8884", ueberfaellig: false });
   for (const [start, ende, titel] of FERIEN_LISTE) if (start >= h && start <= bis) e.push({ id: "ferien:" + start, art: "termin", titel: start === ende ? `Schulfrei: ${titel}` : `${titel} beginnen`, datum: start, bis: ende !== start ? ende : undefined, bereich: "Schulferien", farbe: "#8a8884", ueberfaellig: false });
+  for (const j of jahresdaten(d, h)) if (j.faellig) e.push({ id: "jahresdaten:" + j.id, art: "hinweis", titel: `Jahresdaten erneuern: ${j.titel}`, datum: h, bereich: "Jahresdaten", link: "https://rueb-verwaltung.github.io/kalender/#mehr", ueberfaellig: false });
   e.sort((a, b) => (a.datum + (a.zeit || "")).localeCompare(b.datum + (b.zeit || "")));
   return { format: "rueb-cockpit", version: 1, modul: "kalender", name: "Kalender", link: "https://rueb-verwaltung.github.io/kalender/", stand: new Date().toISOString(), tage: COCKPIT_TAGE,
     zaehler: { ueberfaellig: e.filter((x) => x.ueberfaellig).length, heute: e.filter((x) => x.datum === h).length }, eintraege: e,

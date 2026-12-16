@@ -29,3 +29,12 @@ Liegt im Kalender-Ordner eine Datei „Abfallkalender … .ics“ mit neuen Abfu
 ## Schulferien Baden-Württemberg (C11)
 
 Die Schulferien werden wie die Feiertage nur angezeigt: Im Monat sind Ferientage in der Kinderfarbe unterlegt, am Tag steht „Schule · Osterferien, Mo 30.03.2027 bis Sa 03.04.2027“. Auf der Startseite erscheint der Ferienbeginn als Hinweis. Die Liste ist eingebaut (Stand 16.12.2026, bis Sommer 2028) und wird einmal im Monat im Browser von openholidaysapi.org aufgefrischt (öffentliche Daten, keine Anmeldung, Ablage im Gerät unter `ka.schulferien`). Bewegliche Ferientage legt jede Schule selbst fest; sie fehlen.
+
+## Jahresdaten erneuern
+
+Unter **Mehr → Jahresdaten** zeigt die App, bis wann Abfallkalender und Schulferien bekannt sind. Werden sie knapp (Abfall: weniger als 45 Tage, Ferien: weniger als 9 Monate), erscheint auf der Startseite „Jahresdaten erneuern: …“.
+
+- **Abfallkalender:** neue .ics-Datei in den Kalender-Ordner im OneDrive legen – die App bietet sie beim nächsten Öffnen an – oder „Datei einspielen“ tippen. „Quelle öffnen“ führt zur Seite der Stadt.
+- **Schulferien:** lädt die App monatlich selbst; „Jetzt neu laden“ erzwingt den Abruf, „Quelle öffnen“ führt zum Kultusministerium.
+
+Das funktioniert auch ohne KI. Zusätzlich holt eine jährliche geplante Aufgabe Ende November die neuen Daten.

@@ -188,21 +188,22 @@ function ferienZeile(f) {
     <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>${tage}</span></span></span></span></li>`;
 }
 // Schulferien einmal im Monat auffrischen (öffentliche Daten, keine Anmeldung); Fehler sind egal, dann gilt die eingebaute Liste
-function ferienLaden() {
+function ferienLaden(erzwingen = false) {
   const c = LS.get("schulferien", null);
   if (c && Array.isArray(c.liste) && c.liste.length) FERIEN_LISTE = c.liste;
-  if (c && c.monat === heute().slice(0, 7)) return;
+  if (!erzwingen && c && c.monat === heute().slice(0, 7)) return Promise.resolve(false);
   const von = `${+heute().slice(0, 4) - 1}-08-01`, bis = `${+heute().slice(0, 4) + 2}-12-31`;
-  fetch(`https://openholidaysapi.org/SchoolHolidays?countryIsoCode=DE&subdivisionCode=DE-BW&languageIsoCode=DE&validFrom=${von}&validTo=${bis}`, { headers: { accept: "application/json" } })
+  return fetch(`https://openholidaysapi.org/SchoolHolidays?countryIsoCode=DE&subdivisionCode=DE-BW&languageIsoCode=DE&validFrom=${von}&validTo=${bis}`, { headers: { accept: "application/json" } })
     .then((r) => (r.ok ? r.json() : null)).then((d) => {
       const liste = (d || []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.startDate) && /^\d{4}-\d{2}-\d{2}$/.test(x.endDate))
         .map((x) => [x.startDate, x.endDate, (x.name || []).find((n) => n.language === "DE")?.text || "Schulferien"]).sort((a, b) => a[0].localeCompare(b[0]));
-      if (liste.length < 4) return;
+      if (liste.length < 4) return false;
       // bekannte ältere Einträge behalten, neue ergänzen
       const alt = FERIEN_LISTE.filter(([s]) => s < liste[0][0]);
       FERIEN_LISTE = [...alt, ...liste]; LS.set("schulferien", { monat: heute().slice(0, 7), liste: FERIEN_LISTE });
       if (S.daten && !blattOffen()) render();
-    }).catch(() => {});
+      return true;
+    }).catch(() => false);
 }
 // Wiedervorlage: öffnet den Ordner im OneDrive; erledigt ist sie, wenn der Ordner dort weg oder umbenannt ist
 function wvZeile(w) {
@@ -337,6 +338,10 @@ function viewMehr() {
     <div class="eintrag"><span class="e-text">Immer aktuell im OneDrive<span class="e-sub">${esc(CFG.export)}: „Kalender aktuell.ics“ und „Aufgaben aktuell.xlsx“, nach jeder Änderung neu${akt ? " · zuletzt " + esc(new Date(akt).toLocaleString("de-DE")) : ""}</span></span></div>
     <div class="eintrag"><span class="e-text">Monatliche Sicherung<span class="e-sub">${esc(CFG.archiv)} · ${d.export?.monat ? "zuletzt für " + esc(d.export.monat) : "noch keine"} (beim ersten Öffnen im Monat)</span></span></div>
     <button class="eintrag" id="m-export"><span class="e-text">Jetzt exportieren und herunterladen<span class="e-sub">.ics öffnet Outlook, Google und Apple Kalender · .xlsx öffnet Excel</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Jahresdaten</h2>
+    ${jahresdaten().map((j) => `<div class="eintrag jd${j.faellig ? " jd-faellig" : ""}" id="jd-${j.id}"><span class="e-text">${esc(j.titel)}<span class="e-sub">${j.bis ? `bekannt bis ${wochentag(j.bis)} ${datumDe(j.bis)}` : "noch nicht eingespielt"}${j.faellig ? " · <b>bitte erneuern</b>" : " · aktuell"}</span><span class="e-sub">${esc(j.hilfe)}</span>
+      <span class="jd-knoepfe">${j.id === "ferien" ? `<button type="button" class="knopf klein" id="jd-ferien-laden">Jetzt neu laden</button>` : `<button type="button" class="knopf klein" id="jd-abfall-import">Datei einspielen</button>`}<a class="knopf klein" href="${esc(j.link)}" target="_blank" rel="noopener">Quelle öffnen</a></span></span></div>`).join("")}
   </div>
   <div class="gruppe"><h2>Import</h2>
     <button class="eintrag" id="m-import"><span class="e-text">Aufgaben aus Excel importieren<span class="e-sub">Outlook-Export (Aufgabenbetreff, Fälligkeitsdatum, Kategorien) oder „Aufgaben aktuell.xlsx“ dieser App. Vorher sehen Sie eine Vorschau.</span></span>${ic("pfeil", "pfeil")}</button>
@@ -859,6 +864,8 @@ function binde(main) {
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
   $("#m-abfall", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
+  $("#jd-abfall-import", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
+  $("#jd-ferien-laden", main)?.addEventListener("click", async () => { status("Schulferien werden geladen …"); const ok = await ferienLaden(true); status(ok ? "Schulferien aktualisiert" : "Laden nicht möglich – bitte später erneut oder Quelle öffnen", !ok); });
   $("#m-abfall-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) abfallImportieren(e.target.files[0]); e.target.value = ""; });
   $("#m-laden", main)?.addEventListener("click", () => neuLaden());
   $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
