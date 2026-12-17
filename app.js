@@ -36,7 +36,15 @@ function beteiligte(x) {
 }
 // Meldung als eigene Datei; der Flow „Rüb Mitteilungen“ schickt sie aufs Handy und löscht sie danach
 async function melden(an, text) {
-  if (!CFG.meldungen || !an.length) return;
+  if (!an.length) return;
+  // Kanal 2 (C79): gezielt an die Person; klappt das, braucht es keine Datei für Power Automate
+  if (window.RB_PUSH?.konfiguriert()) {
+    try {
+      const r = await RB_PUSH.senden(await AUTH.token(), { an, titel: text, text: `von ${wer() || "?"}`, link: "https://rueb-verwaltung.github.io/kalender/" });
+      if (r && r.ok > 0) return;
+    } catch (e) { console.warn("Push", e); }
+  }
+  if (!CFG.meldungen) return;
   try {
     await OD.ordnerSicher(CFG.meldungen);
     const name = `${new Date().toISOString().replace(/[:.]/g, "-")} ${uid()}.json`;

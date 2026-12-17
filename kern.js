@@ -413,8 +413,20 @@ function cockpitDaten(d = S.daten) {
 }
 async function cockpitSchreiben() {
   if (!CFG.cockpit) return;
+  const c = cockpitDaten();
   await OD.ordnerSicher(CFG.cockpit.split("/").slice(0, -1).join("/"));
-  await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(cockpitDaten(), null, 1), "application/json");
+  await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(c, null, 1), "application/json");
+  await erinnerungenPlanen(c).catch((e) => console.warn("Push-Plan", e));
+}
+/* Erinnerungen für den Push-Dienst (C79): an die Person des Eintrags, sonst an beide */
+function pushPlan(c = cockpitDaten()) {
+  return c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung,
+    titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
+    an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" }));
+}
+async function erinnerungenPlanen(c) {
+  if (!window.RB_PUSH?.konfiguriert()) return;
+  await RB_PUSH.planen(await AUTH.token(), pushPlan(c));
 }
 let exportTimer = null;
 function exportBald() {
