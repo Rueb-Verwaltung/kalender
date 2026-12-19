@@ -72,7 +72,7 @@ const AUTH = {
     if (t.access && Date.now() < t.ablauf) return t.access;
     if (!t.refresh) return null;
     try { return (await this.tokenAnfragen({ grant_type: "refresh_token", refresh_token: t.refresh })).access; }
-    catch { LS.del("token"); return null; }
+    catch (e) { if (NACHHOLEN.istNetzfehler(e)) throw e; LS.del("token"); return null; }  // ohne Netz angemeldet bleiben
   },
   abmelden() { LS.del("token"); LS.del("konto"); location.hash = "#kalender"; location.reload(); },
 };
@@ -159,19 +159,86 @@ const leer = () => ({ version: 1, termine: [], aufgaben: [], verlauf: [], export
 const S = { daten: null, etag: null, geladenUm: 0 };
 
 async function laden() {
-  await window.ORDNER?.klaeren(await AUTH.token());
-  const j = await OD.jsonLesen(CFG.datei);
+  let j;
+  try {
+    await window.ORDNER?.klaeren(await AUTH.token());
+    j = await OD.jsonLesen(CFG.datei);
+  } catch (e) {
+    // Ohne Netz: eigene Offline-Eingaben oder den letzten Stand dieses Geräts zeigen – die App bleibt benutzbar
+    const c = NACHHOLEN.istNetzfehler(e) && (OFFLINE.offen()?.lokal || LS.get("cache", null)?.daten);
+    if (!c) throw e;
+    S.daten = { ...leer(), ...c };
+    S.nurLesen = zuNeu(S.daten);
+    S.offline = true;
+    S.geladenUm = Date.now();
+    return;
+  }
+  S.offline = false;
   S.daten = { ...leer(), ...(j?.daten || {}) };
   S.etag = j?.etag || null;
   S.text = j?.text || null;
   S.nurLesen = zuNeu(S.daten);
   S.geladenUm = Date.now();
+  LS.set("cache", { daten: S.daten, zeit: Date.now() });
+  if (OFFLINE.offen() && !OFFLINE.laeuft) {
+    await OFFLINE.nachholen();
+    if (OFFLINE.offen()) S.daten = { ...leer(), ...OFFLINE.offen().lokal };
+  }
   try { S.vorschlaege = await vorschlaegeLesen(); } catch (e) { console.warn("Eingang", e); S.vorschlaege = S.vorschlaege || []; }
   try { S.wv = await wiedervorlagenLesen(); } catch (e) { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }
 }
 
-// Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden
+// Offline-Eingaben (siehe nachholen.js): ohne Netz auf dem Gerät merken, beim nächsten Online-Gang nachtragen
+const OFFLINE = NACHHOLEN.neu({
+  schluessel: "ka.offline",
+  async lesen() {
+    await window.ORDNER?.klaeren(await AUTH.token());
+    const j = await OD.jsonLesen(CFG.datei);
+    S.text = j?.text || null;
+    return { daten: { ...leer(), ...(j?.daten || {}) }, etag: j?.etag || null };
+  },
+  async schreiben(daten, etag) {
+    if (zuNeu(daten)) throw new Error(NEUERE_DATEN);
+    if (!etag) await OD.ordnerSicher(CFG.datei.split("/").slice(0, -1).join("/"));
+    else await OD.sichern(CFG.datei, S.text);
+    S.etag = await OD.jsonSchreiben(CFG.datei, daten, etag);
+    S.daten = daten; S.text = JSON.stringify(daten, null, 1); S.offline = false; S.geladenUm = Date.now();
+    LS.set("cache", { daten, zeit: Date.now() });
+  },
+  istKonflikt: (e) => e instanceof Konflikt,
+  async sichern(fern) {
+    const teile = CFG.datei.split("/"), name = teile.pop().replace(/\.json$/, "");
+    const ordner = [...teile, "Sicherung"].join("/");
+    await OD.ordnerSicher(ordner);
+    const zeit = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    await OD.dateiSchreiben(`${ordner}/${name}-vor-nachtrag-${zeit}.json`, JSON.stringify(fern, null, 1), "application/json");
+  },
+  nachher(daten, info) {
+    if (typeof render === "function") render();
+    if (typeof exportBald === "function") exportBald();
+    if (typeof status === "function") status(`${info.anzahl} Offline-Eingabe${info.anzahl === 1 ? "" : "n"} nachgetragen` + (info.konflikte.length ? ` · ${info.konflikte.length} Kollision${info.konflikte.length === 1 ? "" : "en"} – bitte ansehen` : ""), !!info.konflikte.length);
+  },
+  fehler() { const p = OFFLINE.offen(); if (p) { S.daten = { ...leer(), ...p.lokal }; S.offline = true; if (typeof render === "function") render(); } },
+  async aendern(m) { try { await speichern(m); if (typeof render === "function") render(); return true; } catch (e) { if (typeof fehler === "function") fehler(e); return false; } },
+});
+function offlineSpeichern(mutator) {
+  if (S.nurLesen) throw new Error(NEUERE_DATEN);
+  const basis = S.daten;
+  const kopie = structuredClone({ ...leer(), ...OFFLINE.ausgang(S.daten) });
+  const erg = mutator(kopie);
+  if (!OFFLINE.merken(basis, kopie)) throw new Error("Nicht gespeichert: Der Speicher dieses Geräts ist voll. Bitte mit Netz erneut versuchen.");
+  S.daten = kopie; S.offline = true;
+  if (typeof status === "function") status("Ohne Netz gespeichert – wird beim nächsten Online-Gang eingetragen");
+  return erg;
+}
+
+// Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden.
+// Ohne Netz: Änderung auf dem Gerät merken und später nachtragen (nachholen.js).
 async function speichern(mutator) {
+  if (OFFLINE.offen()) {
+    await OFFLINE.nachholen();                         // erst ältere Offline-Eingaben nachtragen
+    if (OFFLINE.offen()) return offlineSpeichern(mutator);
+  }
   for (let versuch = 0; versuch < 3; versuch++) {
     if (S.nurLesen) throw new Error(NEUERE_DATEN);
     const kopie = structuredClone(S.daten);
@@ -182,11 +249,14 @@ async function speichern(mutator) {
       S.etag = await OD.jsonSchreiben(CFG.datei, kopie, S.etag);
       S.daten = kopie;
       S.text = JSON.stringify(kopie, null, 1);
+      LS.set("cache", { daten: kopie, zeit: Date.now() });
       exportBald();
       return erg;
     } catch (e) {
+      if (NACHHOLEN.istNetzfehler(e)) return offlineSpeichern(mutator);
       if (!(e instanceof Konflikt)) throw e;
       await laden();
+      if (S.offline) return offlineSpeichern(mutator);
     }
   }
   throw new Error("Speichern nicht möglich – bitte neu laden.");

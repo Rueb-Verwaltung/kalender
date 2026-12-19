@@ -90,10 +90,11 @@ function render() {
   masse();
 }
 function masse() { document.documentElement.style.setProperty("--nav-h", $(".nav").offsetHeight + "px"); }
+const offlineText = () => { const n = OFFLINE.anzahl(); return n ? `Offline · ${n} Eingabe${n === 1 ? "" : "n"} warte${n === 1 ? "t" : "n"}` : S.offline ? "Offline · letzter Stand" : ""; };
 function standAktuell() {
   const h = heute(), o = offeneAufgaben();
   const ueber = o.filter((a) => a.faellig && a.faellig < h).length + (S.wv || []).filter((w) => w.datum < h).length, heu = o.filter((a) => a.faellig === h).length + (S.wv || []).filter((w) => w.datum === h).length;
-  $("#stand").textContent = [ueber && `${ueber} überfällig`, `${heu} heute`].filter(Boolean).join(" · ");
+  $("#stand").textContent = [offlineText(), ueber && `${ueber} überfällig`, `${heu} heute`].filter(Boolean).join(" · ");
 }
 
 /* ---------- Kalender ---------- */
@@ -926,6 +927,7 @@ async function start() {
   try {
     await AUTH.rueckkehr();
     if (!LS.get("token", null)) { zeigeLogin(); return; }
+    OFFLINE.beobachten();
     await laden();
     if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
     else render();
