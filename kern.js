@@ -161,11 +161,15 @@ async function vorschlaegeLesen() {
 const FARBEN = ["#5b9cf5", "#4cc38a", "#e5b84b", "#f08c4a", "#a78bfa", "#3cc7c7", "#f07fb0", "#9a9a9a"];
 const FARB_REGELN = [
   [/privat/i, "#5b9cf5"], [/allgemein/i, "#9a9a9a"], [/eltern/i, "#e5b84b"], [/verwaltung/i, "#3cc7c7"],
-  [/immobil|pestalozzi|vermiet|mieter|wohnung/i, "#4cc38a"], [/bau|stockach/i, "#f08c4a"],
+  [/immobil|vermiet|mieter|wohnung/i, "#4cc38a"], [/bau/i, "#f08c4a"],
   [/finanz|bank|krypto|steuer|depot/i, "#a78bfa"],
 ];
+// Bereiche mit fester Farbe (C121): d.bereiche = [{ name, farbe }] in den Kalenderdaten (optional, abwärtskompatibel)
+const definierteBereiche = (d = (typeof S !== "undefined" ? S.daten : null)) => (Array.isArray(d?.bereiche) ? d.bereiche.filter((b) => b && b.name) : []);
 function bereichFarbe(bereich) {
   if (!bereich) return "#9a9a9a";
+  const def = definierteBereiche().find((b) => b.name.toLowerCase() === String(bereich).toLowerCase());
+  if (def?.farbe) return def.farbe;
   for (const [re, f] of FARB_REGELN) if (re.test(bereich)) return f;
   let h = 0; for (const c of bereich) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return FARBEN[h % FARBEN.length];

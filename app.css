@@ -592,3 +592,11 @@ a.zeile { color: inherit; text-decoration: none; }
 .bezug-text .lbl { font-size: 12px; color: var(--text-2); }
 .bezug-text .leise { font-size: 12px; color: var(--text-2); }
 .chip-bezug { color: var(--text-2); }
+/* Bereich mit Farbe (C121) */
+.chip-bereich { position: relative; padding-left: 16px; color: var(--text); }
+.chip-bereich::before { content: ""; position: absolute; left: 6px; top: 6px; width: 7px; height: 7px; border-radius: 2px; background: var(--bf); }
+.bereich-zeile { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.25); }
+.bereich-zeile input[type=text] { min-height: 44px; font: inherit; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: transparent; color: var(--text); }
+.bereich-zeile .farbwahl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.farbe { width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; background: var(--bf); cursor: pointer; }
+.farbe.an { border-color: var(--text); }

@@ -62,7 +62,7 @@ const fuerMich = (a) => A.wen === "alle" || !wer() || !a.person || a.person === 
 const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
 const passtFilter = (x) => (!A.bereich || x.bereich === A.bereich)
   && (!A.suche || `${x.titel} ${x.notiz} ${x.bereich}`.toLowerCase().includes(A.suche.toLowerCase()));
-const alleBereiche = () => [...new Set([...S.daten.aufgaben, ...S.daten.termine].map((x) => x.bereich).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+const alleBereiche = () => { const def = definierteBereiche().map((b) => b.name); return [...def, ...[...new Set([...S.daten.aufgaben, ...S.daten.termine].map((x) => x.bereich).filter(Boolean))].filter((b) => !def.includes(b)).sort((a, b) => a.localeCompare(b, "de"))]; };
 function eintraegeVon(von, bis) {
   const m = new Map(), dazu = (iso, e) => { if (!m.has(iso)) m.set(iso, []); m.get(iso).push(e); };
   for (const t of S.daten.termine.filter(passtFilter)) {
@@ -102,7 +102,7 @@ function standAktuell() {
 const farbStil = (x) => `style="--pf:${eintragFlaeche(x)}"`;
 // Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
 const extraEtiketten = (x) => `${x.von && x.von !== wer() && x.von !== x.person ? `<span class="chip">von ${esc(x.von)}</span>` : ""}${x.kommentare?.length ? `<span class="chip">${x.kommentare.length} Kommentar${x.kommentare.length === 1 ? "" : "e"}</span>` : ""}`;
-const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">${x ? extraEtiketten(x) : ""}${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
+const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">${x ? extraEtiketten(x) : ""}${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip chip-bereich" style="--bf:${bereichFarbe(bereich)}">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
   const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
   const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
@@ -231,18 +231,44 @@ function terminZeile(t, start, mitDatum = false) {
     <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel, t)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
+// Bereiche und Farben verwalten (C121): Name + Farbe; Entfernen nimmt nur die Farbe weg, Einträge behalten ihren Bereich
+const BEREICH_FARBEN = ["#5b9cf5", "#4cc38a", "#e5b84b", "#f08c4a", "#a78bfa", "#3cc7c7", "#f07fb0", "#e5484d", "#8bc34a", "#9a9a9a"];
+function bereicheBlatt() {
+  let liste = definierteBereiche().map((b) => ({ ...b }));
+  const zeile = (b, i) => `<div class="bereich-zeile"><input type="text" value="${esc(b.name)}" data-bn="${i}" aria-label="Name">
+    <button type="button" class="knopf-klein" data-bw="${i}">Entfernen</button>
+    <div class="farbwahl">${BEREICH_FARBEN.map((f) => `<button type="button" class="farbe${b.farbe === f ? " an" : ""}" style="--bf:${f}" data-bf="${i}" data-f="${f}" aria-label="Farbe ${f}"></button>`).join("")}</div></div>`;
+  const dlg = blattOeffnen(blattHtml("Bereiche und Farben", `<p class="vorschau" style="margin:0 4px 10px">Jede Aufgabe und jeder Termin kann einem Bereich zugeordnet werden. Die Farbe steht am Bereich – die Farbe der Person bleibt am Rand.</p>
+    <div id="b-liste"></div><button type="button" class="knopf" id="b-neu" style="margin-top:8px">Bereich hinzufügen</button>`,
+    `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer">Sichern</button>`, "bform"));
+  const zeichnen = () => {
+    $("#b-liste", dlg).innerHTML = liste.map(zeile).join("") || `<p class="leise">Noch keine Bereiche.</p>`;
+    $$("[data-bn]", dlg).forEach((i) => i.addEventListener("input", () => { liste[+i.dataset.bn].name = i.value; }));
+    $$("[data-bf]", dlg).forEach((b) => b.addEventListener("click", () => { liste[+b.dataset.bf].farbe = b.dataset.f; zeichnen(); }));
+    $$("[data-bw]", dlg).forEach((b) => b.addEventListener("click", () => { liste.splice(+b.dataset.bw, 1); zeichnen(); }));
+  };
+  zeichnen();
+  $("#b-neu", dlg).addEventListener("click", () => { liste.push({ name: "", farbe: BEREICH_FARBEN[liste.length % BEREICH_FARBEN.length] }); zeichnen(); $$("[data-bn]", dlg).pop()?.focus(); });
+  $("#bform", dlg).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const sauber = liste.map((b) => ({ name: b.name.trim(), farbe: b.farbe })).filter((b) => b.name);
+    if (new Set(sauber.map((b) => b.name.toLowerCase())).size !== sauber.length) { status("Ein Bereich steht doppelt.", true); return; }
+    try { await speichern((d) => { d.bereiche = sauber; }); dlg.close(); status("Bereiche gesichert"); render(); } catch (err) { fehler(err); }
+  });
+}
 // Bezug einer Aufgabe: die Unterlage, aus der sie stammt (Scan im Büro oder E-Mail)
 function bezugHtml(b) {
   const was = b.art === "mail" ? "E-Mail" : "Datei";
   return `<div class="bezug"><span class="bezug-text"><span class="lbl">Unterlage · ${was}</span>${esc(b.name || b.titel || was)}${b.ordner ? `<span class="leise">in ${esc(b.ordner)}</span>` : ""}</span>
-    <button type="button" class="knopf-klein" id="e-bezug">${b.art === "mail" ? "In Outlook öffnen" : "Öffnen"}</button></div>`;
+    <button type="button" class="knopf-klein" id="e-bezug">${b.id ? "Öffnen" : "In Outlook öffnen"}</button></div>`;
 }
 function bezugBinden(dlg, b) {
   $("#e-bezug", dlg)?.addEventListener("click", async () => {
     const fenster = window.open("", "_blank");
     try {
-      let url = b.url || "";
-      if (!url && b.id) url = (await graph(`${GRAPH}/items/${encodeURIComponent(b.id)}?$select=webUrl`))?.webUrl || "";
+      // Abgelegte Datei (auch die E-Mail als .eml) geht vor dem Outlook-Link: der ändert sich beim Archivieren
+      let url = b.id ? "" : b.url || "";
+      if (b.id) url = (await graph(`${GRAPH}/items/${encodeURIComponent(b.id)}?$select=webUrl`))?.webUrl || "";
       if (!url) throw new Error("Die Unterlage wurde nicht gefunden – evtl. verschoben oder gelöscht.");
       if (fenster) fenster.location = url; else location.href = url;
     } catch (e) { fenster?.close(); fehler(e); }
@@ -362,6 +388,9 @@ function viewMehr() {
   return `
   <div class="gruppe"><h2>Excel</h2>
     <button class="eintrag" id="m-excel"><span class="e-text">${S.excel ? `Änderungen aus Excel prüfen (${S.excel.liste.length})` : "Änderungen aus Excel holen"}<span class="e-sub">In „Aufgaben aktuell.xlsx“ dürfen Sie arbeiten: Zeilen ändern, neue Zeilen ohne ID anfügen. Die App übernimmt es nach Ihrer Bestätigung und überschreibt die Excel bis dahin nicht.</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Bereiche</h2>
+    <button class="eintrag" id="m-bereiche"><span class="e-text">Bereiche und Farben<span class="e-sub">${definierteBereiche(d).length ? definierteBereiche(d).map((b) => `<i class="t-punkt" style="--pf:${esc(b.farbe)}"></i>${esc(b.name)}`).join(" ") : "Noch keine festen Bereiche – z. B. je Immobilie, Eltern, Privat, Finanzen"}</span></span>${ic("pfeil", "pfeil")}</button>
   </div>
   <div class="gruppe"><h2>Geburtstage</h2>
     <div class="seg-feld"><span class="lbl">Erinnern (9 Uhr, im Export für iPhone/Outlook/Google und als Mitteilung)</span><div class="segment" id="m-geb">${GEB_WAHL.map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${gebErinnern(d).includes(w)}">${t}</button>`).join("")}</div></div>
@@ -928,6 +957,7 @@ function binde(main) {
   $("#m-excel", main)?.addEventListener("click", async () => {
     try { if (!S.excel) { status("Excel wird gelesen …"); await excelPruefen(); } S.excel ? excelBlatt() : status("Keine Änderungen in der Excel"); } catch (e) { fehler(e); }
   });
+  $("#m-bereiche", main)?.addEventListener("click", bereicheBlatt);
   $$("#m-geb button", main).forEach((b) => b.addEventListener("click", async () => {
     const w = +b.dataset.w, alt = gebErinnern(S.daten), neu = alt.includes(w) ? alt.filter((x) => x !== w) : alt.concat(w);
     try { await speichern((d) => { d.geburtstagErinnern = neu.sort((x, y) => y - x); }); status("Geburtstage: " + gebErinnernText(S.daten)); exportBald(); render(); }
