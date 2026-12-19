@@ -367,7 +367,7 @@ async function xlsxErzeugen(blaetter) {
   const zip = new JSZip();
   zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${blaetter.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
   zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
-  zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${blaetter.map((b, i) => `<sheet name="${x(b.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`);
+  zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${blaetter.map((b, i) => `<sheet name="${x(b.name)}" sheetId="${i + 1}"${b.versteckt ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`);
   zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${blaetter.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${blaetter.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   zip.file("xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
   blaetter.forEach((b, i) => {
@@ -396,16 +396,21 @@ function exportBlaetter(d) {
 const XLSX_TYP = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ICS_TYP = "text/calendar";
 
 /* ---------- Export ins OneDrive: „aktuell“ nach jeder Änderung, Archiv einmal pro Monat ---------- */
-async function exportSchreiben(archiv = false) {
+async function exportSchreiben(archiv = false, erzwingen = false) {
   const d = S.daten, monat = heute().slice(0, 7);
-  const ics = icsText(d), xlsx = await xlsxErzeugen(exportBlaetter(d));
+  const ics = icsText(d), xlsx = await xlsxErzeugen(typeof excelBlaetterMitAbdruck === "function" ? excelBlaetterMitAbdruck(d) : exportBlaetter(d));
   await OD.ordnerSicher(archiv ? CFG.archiv : CFG.export);
   if (archiv) {
     await OD.dateiSchreiben(`${CFG.archiv}/${monat} Kalender.ics`, ics, ICS_TYP);
     await OD.dateiSchreiben(`${CFG.archiv}/${monat} Aufgaben.xlsx`, xlsx, XLSX_TYP);
   }
   await OD.dateiSchreiben(`${CFG.export}/Kalender aktuell.ics`, ics, ICS_TYP);
-  await OD.dateiSchreiben(`${CFG.export}/Aufgaben aktuell.xlsx`, xlsx, XLSX_TYP);
+  // C109: Wurde in der Excel gearbeitet, nicht überschreiben – erst Änderungen zeigen
+  if (erzwingen || typeof excelDarfSchreiben !== "function" || await excelDarfSchreiben()) {
+    const erg = await OD.dateiSchreiben(`${CFG.export}/Aufgaben aktuell.xlsx`, xlsx, XLSX_TYP);
+    if (erg?.eTag) LS.set("excelEtag", erg.eTag);
+    S.excel = null;
+  } else if (typeof excelGefunden === "function") excelGefunden();
   // Jeder Kalender auch einzeln (C92) – unabhängig von der App auf jedem Gerät importierbar
   await OD.ordnerSicher(`${CFG.export}/Einzelne Kalender`);
   for (const kal of KALENDER) await OD.dateiSchreiben(`${CFG.export}/Einzelne Kalender/${kalenderDateiname(kal)}.ics`, icsText(d, kal.id), ICS_TYP);

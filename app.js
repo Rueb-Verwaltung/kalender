@@ -343,6 +343,9 @@ function zurufOeffnen() {
 function viewMehr() {
   const d = S.daten, k = konto(), akt = LS.get("exportAktuell", null);
   return `
+  <div class="gruppe"><h2>Excel</h2>
+    <button class="eintrag" id="m-excel"><span class="e-text">${S.excel ? `Änderungen aus Excel prüfen (${S.excel.liste.length})` : "Änderungen aus Excel holen"}<span class="e-sub">In „Aufgaben aktuell.xlsx“ dürfen Sie arbeiten: Zeilen ändern, neue Zeilen ohne ID anfügen. Die App übernimmt es nach Ihrer Bestätigung und überschreibt die Excel bis dahin nicht.</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
   <div class="gruppe"><h2>Geburtstage</h2>
     <div class="seg-feld"><span class="lbl">Erinnern (9 Uhr, im Export für iPhone/Outlook/Google und als Mitteilung)</span><div class="segment" id="m-geb">${GEB_WAHL.map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${gebErinnern(d).includes(w)}">${t}</button>`).join("")}</div></div>
   </div>
@@ -902,6 +905,9 @@ function binde(main) {
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
   $("#m-abfall", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
+  $("#m-excel", main)?.addEventListener("click", async () => {
+    try { if (!S.excel) { status("Excel wird gelesen …"); await excelPruefen(); } S.excel ? excelBlatt() : status("Keine Änderungen in der Excel"); } catch (e) { fehler(e); }
+  });
   $$("#m-geb button", main).forEach((b) => b.addEventListener("click", async () => {
     const w = +b.dataset.w, alt = gebErinnern(S.daten), neu = alt.includes(w) ? alt.filter((x) => x !== w) : alt.concat(w);
     try { await speichern((d) => { d.geburtstagErinnern = neu.sort((x, y) => y - x); }); status("Geburtstage: " + gebErinnernText(S.daten)); exportBald(); render(); }
@@ -929,6 +935,40 @@ function fehler(e) {
   console.error(e);
   if (e instanceof NichtAngemeldet) { zeigeLogin("Die Anmeldung ist abgelaufen. Bitte erneut anmelden."); return; }
   status(e.message || String(e), true);
+}
+
+/* ---------- Excel → App (C109): Änderungen prüfen und übernehmen ---------- */
+function excelGefunden() {
+  if (!S.excel) return;
+  status(`In Excel geändert: ${S.excel.liste.length} Einträge`, false, { label: "Prüfen", fn: excelBlatt });
+}
+function excelBlatt() {
+  const liste = S.excel?.liste || [];
+  const zeile = (c, i) => {
+    const art = c.art === "aufgabe" ? "Aufgabe" : "Termin";
+    const was = c.typ === "neu" ? "neu" : c.typ === "fehlt" ? "in Excel gelöscht" : c.felder.map((f) => `${FELD_NAME[f.f] || f.f}: ${f.alt || "–"} → ${f.neu || "–"}`).join(" · ");
+    return `<label class="eintrag xl-zeile"><input type="checkbox" data-xl="${i}" ${c.an ? "checked" : ""}><span class="e-text">${esc(c.titel || "(ohne Titel)")}<span class="e-sub">${art} · ${esc(was)}</span></span></label>`;
+  };
+  const dlg = blattOeffnen(blattHtml("Änderungen aus Excel", `
+    <p class="hinweis">Jemand hat in „Aufgaben aktuell.xlsx“ gearbeitet. Angehakte Änderungen werden übernommen. In Excel gelöschte Zeilen sind bewusst nicht angehakt.</p>
+    <div class="gruppe">${liste.map(zeile).join("")}</div>
+    <button type="button" class="knopf" id="xl-verwerfen" style="margin-top:12px">Excel-Änderungen verwerfen (Excel wird neu geschrieben)</button>`,
+    `<button type="button" class="knopf" data-zu>Später</button><button type="submit" class="knopf primaer">Übernehmen</button>`, "xl-form"));
+  $$("[data-xl]", dlg).forEach((b) => b.addEventListener("change", () => { liste[+b.dataset.xl].an = b.checked; }));
+  $("#xl-verwerfen", dlg).addEventListener("click", async () => {
+    if (!confirm("Die Änderungen in der Excel gehen verloren. Wirklich verwerfen?")) return;
+    try { await exportSchreiben(false, true); dlg.close(); status("Excel neu aus der App geschrieben"); render(); } catch (e) { fehler(e); }
+  });
+  $("#xl-form", dlg).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const n = liste.filter((c) => c.an).length, loeschen = liste.filter((c) => c.an && c.typ === "fehlt").length;
+    try {
+      const tun = () => speichern((d) => excelAnwenden(d, liste));
+      await (loeschen && window.DATENWAECHTER ? DATENWAECHTER.erlauben(tun) : tun());
+      await exportSchreiben(false, true);
+      dlg.close(); status(`${n} Änderung${n === 1 ? "" : "en"} aus Excel übernommen`); render();
+    } catch (err) { fehler(err); }
+  });
 }
 
 /* ---------- Darstellung ---------- */
@@ -970,6 +1010,7 @@ async function start() {
     auftragAusfuehren();
     ferienLaden();
     setTimeout(() => abfallImOrdner().catch((e) => console.warn("Abfallkalender", e)), 1500);
+    setTimeout(() => excelPruefen().then((x) => x && excelGefunden()).catch((e) => console.warn("Excel-Abgleich", e)), 2500);
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
     monatsExportFaellig().then((ja) => {
       if (ja) status("Monatliche Sicherung im OneDrive abgelegt");
