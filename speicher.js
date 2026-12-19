@@ -136,6 +136,8 @@ const OD = {
     (OD._gesichert ||= {})[schl] = true;
   },
   async jsonSchreiben(pfad, daten, etag) {
+    // Datenwächter: letzter Stand aus dem OneDrive (S.text) gegen die neue Fassung
+    if (etag && pfad === CFG.datei && S.text) { let alt = null; try { alt = JSON.parse(S.text); } catch {} DATENWAECHTER.schuetzen(alt, daten, pfad.split("/").pop()); }
     const h = etag ? { "If-Match": etag } : {};
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
     return m.eTag;

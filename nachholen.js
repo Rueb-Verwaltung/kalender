@@ -210,4 +210,40 @@
     return api;
   }
   window.NACHHOLEN = { neu, zusammen, setzen, istNetzfehler, lesbar };
+
+  /* ---------- Datenwächter (Livebetrieb) ----------
+     Letzte Prüfung direkt vor jedem Schreiben ins OneDrive: Sieht die neue Fassung so aus, als hätte ein
+     Programmfehler Daten verloren, wird NICHT gespeichert. Die Datei im OneDrive bleibt unverändert,
+     der Versuch wird auf dem Gerät aufgehoben (localStorage „rb.gestoppt“).
+     Gestoppt wird bei: Bereich der Datei fehlt · Liste mit mind. 3 Einträgen ist plötzlich leer ·
+     insgesamt fehlen mehr als 25 Einträge und mehr als die Hälfte · Datei schrumpft auf unter ein Drittel.
+     Gewollte Großlöschung: DATENWAECHTER.erlauben(() => speichern(...)). */
+  const zaehle = (x) => Array.isArray(x) ? x.reduce((n, y) => n + 1 + zaehle(y), 0)
+    : x && typeof x === "object" ? Object.values(x).reduce((n, y) => n + zaehle(y), 0) : 0;
+  const leerWert = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  let freigabe = 0;
+  function pruefen(alt, neu) {
+    if (!alt || typeof alt !== "object" || freigabe > 0) return [];
+    const g = [];
+    if (!neu || typeof neu !== "object") return ["Die neue Fassung ist leer oder kaputt."];
+    for (const [k, v] of Object.entries(alt)) {
+      if (!(k in neu) && !leerWert(v)) g.push(`Bereich „${k}“ fehlt.`);
+      else if (Array.isArray(v) && v.length >= 3 && Array.isArray(neu[k]) && !neu[k].length) g.push(`„${k}“ wäre leer (vorher ${v.length}).`);
+    }
+    const a = zaehle(alt), n = zaehle(neu);
+    if (a - n > 25 && n < a / 2) g.push(`Es fehlten ${a - n} von ${a} Einträgen.`);
+    const la = JSON.stringify(alt).length, ln = JSON.stringify(neu).length;
+    if (la > 2000 && ln < la / 3) g.push(`Die Datei wäre auf ${Math.round(ln / la * 100)} % geschrumpft.`);
+    return g;
+  }
+  function schuetzen(alt, neu, datei) {
+    const g = pruefen(alt, neu);
+    if (!g.length) return;
+    try { localStorage.setItem("rb.gestoppt", JSON.stringify({ zeit: new Date().toISOString(), datei: datei || "", gruende: g, neu })); } catch (e) {}
+    const f = new Error("Schutz: Nicht gespeichert – sah nach Datenverlust aus (" + g.join(" ") + ") Ihre Daten im OneDrive sind unverändert. Bitte App neu laden; bleibt es, Claude Bescheid geben.");
+    f.datenwaechter = g;
+    throw f;
+  }
+  async function erlauben(fn) { freigabe++; try { return await fn(); } finally { freigabe--; } }
+  window.DATENWAECHTER = { pruefen, schuetzen, erlauben, zaehle };
 })();
