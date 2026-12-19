@@ -824,6 +824,16 @@ function auftragAusfuehren() {
   try { a = JSON.parse(sessionStorage.getItem("rb.auftrag") || "null"); } catch { a = null; }
   if (!a || a.modul !== "kalender" || !S.daten || Date.now() - (a.zeit || 0) > 10 * 60e3) return;
   sessionStorage.removeItem("rb.auftrag");
+  if (a.art === "neu") {   // C95: Sprachbefehl → neuer Eintrag, vorausgefüllt; gespeichert wird erst mit „Sichern“
+    const satz = String(a.sprache || "").replace(/^(?:neuer\s+|neue\s+)?(?:termin|aufgabe|to-?do|eintrag)\s*[:,]?\s*/i, "");
+    const dlg = eintragBlatt(null, a.typ !== "termin") || $("#dlg");
+    const schnell = $("#e-schnell", dlg);
+    if (schnell) { schnell.value = satz; schnell.dispatchEvent(new Event("input")); }
+    const haken = $("#e-haken", dlg);
+    if (haken) { haken.checked = a.typ !== "termin"; haken.dispatchEvent(new Event("change")); }
+    status(`${a.typ === "termin" ? "Termin" : "Aufgabe"} vorbereitet – bitte prüfen und „Sichern“ tippen`);
+    return;
+  }
   const f = eintragSuchen(a.titel);
   if (!f) { status(`„${a.titel}“ nicht gefunden – bitte in der Liste suchen.`, true); return; }
   if (a.art === "verschieben") {
