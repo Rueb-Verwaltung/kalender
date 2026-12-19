@@ -343,6 +343,9 @@ function zurufOeffnen() {
 function viewMehr() {
   const d = S.daten, k = konto(), akt = LS.get("exportAktuell", null);
   return `
+  <div class="gruppe"><h2>Geburtstage</h2>
+    <div class="seg-feld"><span class="lbl">Erinnern (9 Uhr, im Export für iPhone/Outlook/Google und als Mitteilung)</span><div class="segment" id="m-geb">${GEB_WAHL.map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${gebErinnern(d).includes(w)}">${t}</button>`).join("")}</div></div>
+  </div>
   <div class="gruppe"><h2>Export</h2>
     <div class="eintrag"><span class="e-text">Immer aktuell im OneDrive<span class="e-sub">${esc(CFG.export)}: „Kalender aktuell.ics“ und „Aufgaben aktuell.xlsx“, nach jeder Änderung neu${akt ? " · zuletzt " + esc(new Date(akt).toLocaleString("de-DE")) : ""}</span></span></div>
     <div class="eintrag"><span class="e-text">Monatliche Sicherung<span class="e-sub">${esc(CFG.archiv)} · ${d.export?.monat ? "zuletzt für " + esc(d.export.monat) : "noch keine"} (beim ersten Öffnen im Monat)</span></span></div>
@@ -899,6 +902,11 @@ function binde(main) {
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
   $("#m-abfall", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
+  $$("#m-geb button", main).forEach((b) => b.addEventListener("click", async () => {
+    const w = +b.dataset.w, alt = gebErinnern(S.daten), neu = alt.includes(w) ? alt.filter((x) => x !== w) : alt.concat(w);
+    try { await speichern((d) => { d.geburtstagErinnern = neu.sort((x, y) => y - x); }); status("Geburtstage: " + gebErinnernText(S.daten)); exportBald(); render(); }
+    catch (e) { fehler(e); }
+  }));
   $("#jd-abfall-import", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
   $("#jd-ferien-laden", main)?.addEventListener("click", async () => { status("Schulferien werden geladen …"); const ok = await ferienLaden(true); status(ok ? "Schulferien aktualisiert" : "Laden nicht möglich – bitte später erneut oder Quelle öffnen", !ok); });
   $("#m-abfall-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) abfallImportieren(e.target.files[0]); e.target.value = ""; });

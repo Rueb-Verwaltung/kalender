@@ -174,6 +174,22 @@ function bereichFarbe(bereich) {
 const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#5b9cf5,#4cc38a", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
 const GEBURTSTAG_FARBE = "#ec5fb0";
 const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "");
+/* Geburtstage erinnern (C100): Standard 7 Tage vorher, am Vortag und am Tag selbst, jeweils 9 Uhr.
+   Änderbar unter Mehr › Geburtstage; gespeichert als d.geburtstagErinnern = [Tage vorher, …] (optional, abwärtskompatibel). */
+const GEB_WAHL = [[14, "2 Wochen"], [7, "1 Woche"], [3, "3 Tage"], [1, "Vortag"], [0, "am Tag"]];
+const GEB_STANDARD = [7, 1, 0], GEB_UHR = 9;
+const gebErinnern = (d = S.daten) => (Array.isArray(d?.geburtstagErinnern) ? d.geburtstagErinnern : GEB_STANDARD).filter((n) => Number.isInteger(n) && n >= 0).sort((a, b) => b - a);
+const gebErinnernText = (d) => { const l = gebErinnern(d); return l.length ? l.map((n) => GEB_WAHL.find(([w]) => w === n)?.[1] || n + " Tage").join(", ") + ` · ${GEB_UHR} Uhr` : "keine Erinnerung"; };
+// iCalendar-Alarm relativ zum Beginn: ganztägig beginnt um 0 Uhr → n Tage vorher um 9 Uhr = −(n·24 − 9) Std.
+function gebAlarme(t, d) {
+  return gebErinnern(d).flatMap((n) => {
+    let trig;
+    if (t.zeit) trig = n ? `-P${n}D` : "-PT1H";
+    else { const std = n * 24 - GEB_UHR; trig = std > 0 ? `-P${Math.floor(std / 24) ? Math.floor(std / 24) + "D" : ""}T${std % 24}H`.replace("PT0H", "PT0M").replace(/T0H$/, "") : `PT${-std}H`; }
+    const text = n === 0 ? `Heute: ${t.titel}` : n === 1 ? `Morgen: ${t.titel}` : `In ${n} Tagen: ${t.titel}`;
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${text.replace(/[,;\\]/g, (z) => "\\" + z)}`, `TRIGGER:${trig}`, "END:VALARM"];
+  });
+}
 function personFarbe(p) { return PERSON_FARBE[p] || "#9a9a9a"; }
 // Anzeige über CSS-Variablen (app.css), damit jede Farbe auch im hellen Modus genug Kontrast hat
 const PERSON_VAR = { "Peter": "var(--p-peter)", "Jana": "var(--p-jana)", "Peter & Jana": "var(--p-beide)", "Kinder": "var(--p-kinder)", "Familie": "var(--p-familie)" };
@@ -284,6 +300,7 @@ const kalenderDateiname = (k) => "Rueb " + k.name.replace(/&/g, "und").replace(/
 
 /* ---------- Export: .ics ---------- */
 function icsText(d, kalId) {
+  const roh = d;
   const kal = KALENDER.find((k) => k.id === kalId);
   d = kalenderDaten(d, kalId);
   const e = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -307,6 +324,7 @@ function icsText(d, kalId) {
     const notiz = [t.notiz, t.person && `Person: ${t.person}`, t.bereich && `Bereich: ${t.bereich}`].filter(Boolean).join("\n");
     if (notiz) z.push(`DESCRIPTION:${e(notiz)}`);
     if (t.bereich) z.push(`CATEGORIES:${e(t.bereich)}`);
+    if (istGeburtstag(t)) z.push(...gebAlarme(t, roh));
     z.push("END:VEVENT");
   }
   // Offene Aufgaben zusätzlich als ganztägige Einträge – so sieht man sie auch in Google oder Apple
@@ -462,9 +480,24 @@ async function cockpitSchreiben() {
 }
 /* Erinnerungen für den Push-Dienst (C79): an die Person des Eintrags, sonst an beide */
 function pushPlan(c = cockpitDaten()) {
-  return c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung,
+  const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung,
     titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
     an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" }));
+  return plan.concat(gebPush());
+}
+/* Geburtstage der nächsten 3 Wochen: je gewählter Vorlauf eine Mitteilung um 9 Uhr an beide */
+function gebPush(d = S.daten, jetzt = new Date()) {
+  const h = heute(), bis = plusTage(h, 21), aus = [];
+  for (const t of d?.termine || []) {
+    if (!istGeburtstag(t)) continue;
+    for (const v of vorkommen(t, h, bis)) for (const n of gebErinnern(d)) {
+      const zeit = new Date(`${plusTage(v.start, -n)}T${String(GEB_UHR).padStart(2, "0")}:00:00`);
+      if (zeit <= jetzt) continue;
+      aus.push({ id: `geb:${t.id}@${v.start}:${n}`, zeit: zeit.toISOString().slice(0, 19) + "Z", titel: n === 0 ? `Heute: ${t.titel}` : n === 1 ? `Morgen: ${t.titel}` : `In ${n} Tagen: ${t.titel}`,
+        text: "Geburtstag", an: ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" });
+    }
+  }
+  return aus;
 }
 async function erinnerungenPlanen(c) {
   if (!window.RB_PUSH?.konfiguriert()) return;
