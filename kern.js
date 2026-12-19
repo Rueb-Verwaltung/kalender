@@ -141,10 +141,10 @@ async function wiedervorlagenLesen() {
 /* ---------- Vorschläge: „Kalender App/Eingang/*.json“ im Format rueb-vorschlag (sammlung „eintraege“) ---------- */
 async function vorschlaegeLesen() {
   if (!CFG.eingang) return [];
-  const dateien = (await OD.liste(CFG.eingang)).filter((f) => f.file && /\.json$/i.test(f.name) && f["@microsoft.graph.downloadUrl"]);
+  const dateien = (await OD.liste(CFG.eingang)).filter((f) => f.file && /\.json$/i.test(f.name) && (f["@microsoft.graph.downloadUrl"] || f.id));
   return (await Promise.all(dateien.map(async (f) => {
     try {
-      const j = await (await fetch(f["@microsoft.graph.downloadUrl"], { cache: "no-store" })).json();
+      const j = await OD.listenJson(f);
       return j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege) ? { ...j, datei: f.name, eintraege: j.eintraege.filter((e) => e && (e.titel || e.sprache)) } : null;
     } catch { return null; }
   }))).filter((v) => v && v.eintraege.length);

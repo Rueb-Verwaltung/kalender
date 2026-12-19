@@ -140,8 +140,13 @@ const OD = {
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
     return m.eTag;
   },
+  // Inhalt einer Datei aus einer Ordnerliste: Graph liefert die Download-Adresse in Listen nicht immer mit – dann über die id
+  async listenJson(f) {
+    if (f["@microsoft.graph.downloadUrl"]) return (await fetch(f["@microsoft.graph.downloadUrl"], { cache: "no-store" })).json();
+    return graph(`${GRAPH}/items/${encodeURIComponent(f.id)}/content`);
+  },
   async loeschen(pfad) { return graph(pfadUrl(pfad), { method: "DELETE" }); },
-  async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=name,file,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },
+  async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=id,name,file,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },
   // Datei schreiben (überschreibt); bis 4 MB
   async dateiSchreiben(pfad, inhalt, typ) {
     return graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: inhalt, headers: { "Content-Type": typ } });
