@@ -895,7 +895,7 @@ function binde(main) {
   $("#m-laden", main)?.addEventListener("click", () => neuLaden());
   $("#m-ab", main)?.addEventListener("click", () => AUTH.abmelden());
   $$("#m-ich button", main).forEach((b) => b.addEventListener("click", () => { LS.set("ich", b.dataset.w); render(); }));
-  $$("#m-design button", main).forEach((b) => b.addEventListener("click", () => { LS.set("design", b.dataset.w); design(); render(); }));
+  $$("#m-design button", main).forEach((b) => b.addEventListener("click", () => { LS.set("design", b.dataset.w); window.RB_THEMA?.setzen(b.dataset.w); design(); render(); }));
 }
 $(".plus").addEventListener("click", () => eintragBlatt(null, true));
 
@@ -918,7 +918,7 @@ function design() {
   const d = LS.get("design", "dunkel"), root = document.documentElement;
   if (d === "dunkel") root.setAttribute("data-theme", "dark");
   else if (d === "hell") root.setAttribute("data-theme", "light");
-  else root.removeAttribute("data-theme");
+  else if (window.RB_THEMA) RB_THEMA.anwenden(); else root.removeAttribute("data-theme");
   const dunkel = d === "dunkel" || (d === "automatisch" && matchMedia("(prefers-color-scheme: dark)").matches);
   $('meta[name="theme-color"]').setAttribute("content", dunkel ? "#151515" : "#ffffff");
 }
