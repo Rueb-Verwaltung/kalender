@@ -231,13 +231,30 @@ function terminZeile(t, start, mitDatum = false) {
     <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel, t)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
+// Bezug einer Aufgabe: die Unterlage, aus der sie stammt (Scan im Büro oder E-Mail)
+function bezugHtml(b) {
+  const was = b.art === "mail" ? "E-Mail" : "Datei";
+  return `<div class="bezug"><span class="bezug-text"><span class="lbl">Unterlage · ${was}</span>${esc(b.name || b.titel || was)}${b.ordner ? `<span class="leise">in ${esc(b.ordner)}</span>` : ""}</span>
+    <button type="button" class="knopf-klein" id="e-bezug">${b.art === "mail" ? "In Outlook öffnen" : "Öffnen"}</button></div>`;
+}
+function bezugBinden(dlg, b) {
+  $("#e-bezug", dlg)?.addEventListener("click", async () => {
+    const fenster = window.open("", "_blank");
+    try {
+      let url = b.url || "";
+      if (!url && b.id) url = (await graph(`${GRAPH}/items/${encodeURIComponent(b.id)}?$select=webUrl`))?.webUrl || "";
+      if (!url) throw new Error("Die Unterlage wurde nicht gefunden – evtl. verschoben oder gelöscht.");
+      if (fenster) fenster.location = url; else location.href = url;
+    } catch (e) { fenster?.close(); fehler(e); }
+  });
+}
 function aufgabeZeile(a, opt) {
   const ohneArt = !!(opt && opt.ohneArt);   // im Reiter „Aufgaben“ ist alles eine Aufgabe
   const h = heute(), kl = a.faellig && a.faellig < h ? "neg" : a.faellig && a.faellig <= plusTage(h, 7) ? "bald" : "";
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${a.bezug ? `<span class="chip chip-bezug">${a.bezug.art === "mail" ? "Mail" : "Datei"}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -496,12 +513,14 @@ function eintragBlatt(x, istAufgabe = true) {
       <div class="feld block"><label for="e-notiz">Notiz</label><textarea id="e-notiz" rows="3">${esc(x.notiz || "")}</textarea></div>
     </details>${bereichListe()}
     ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
+    ${x.bezug ? bezugHtml(x.bezug) : ""}
     ${!neu ? kommentarHtml(x) : ""}
     ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
     `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="e-loeschen">Löschen</button>`}
      ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
      <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
+  bezugBinden(dlg, x.bezug);
   if (!neu) kommentarBinden(dlg, x, istAufgabe);
   const haken = $("#e-haken", dlg);
   let hakenGesetzt = !neu;
@@ -555,7 +574,7 @@ function eintragBlatt(x, istAufgabe = true) {
   // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
   const ablegen = (d, w) => {
     const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
-    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer() };
+    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.bezug ? { bezug: alt.bezug } : {}) };
     const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, rhythmus: w.rhythmus, erinnern: w.erinnern };
     if (alt && istAufgabe === w.mitHaken) {
       Object.assign(alt, gemeinsam, w.mitHaken ? { faellig: w.datum } : { datum: w.datum, ende: w.ende });
@@ -783,6 +802,7 @@ async function vorschlagErledigen(datei, uebernehmen) {
       for (const e of v.eintraege) {
         const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel || e.sprache, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
         if (e.zuruf) basis.zuruf = true;
+        if (e.bezug && typeof e.bezug === "object") basis.bezug = e.bezug;   // Unterlage: Datei in OneDrive oder E-Mail
         if (e.mitHaken === false && e.datum) d.termine.push({ ...basis, datum: e.datum, ende: "" });
         else d.aufgaben.push({ ...basis, faellig: e.datum || "", erledigt: null });
       }
