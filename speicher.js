@@ -146,7 +146,7 @@ const OD = {
     return graph(`${GRAPH}/items/${encodeURIComponent(f.id)}/content`);
   },
   async loeschen(pfad) { return graph(pfadUrl(pfad), { method: "DELETE" }); },
-  async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=id,name,file,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },
+  async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=id,name,file,lastModifiedDateTime,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },
   // Datei schreiben (überschreibt); bis 4 MB
   async dateiSchreiben(pfad, inhalt, typ) {
     return graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: inhalt, headers: { "Content-Type": typ } });

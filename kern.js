@@ -145,7 +145,14 @@ async function vorschlaegeLesen() {
   return (await Promise.all(dateien.map(async (f) => {
     try {
       const j = await OD.listenJson(f);
-      return j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege) ? { ...j, datei: f.name, eintraege: j.eintraege.filter((e) => e && (e.titel || e.sprache)) } : null;
+      if (!(j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege))) return null;
+      const v = { ...j, datei: f.name, geaendert: f.lastModifiedDateTime || "", eintraege: j.eintraege.filter((e) => e && (e.titel || e.sprache)) };
+      // Sofort-Befehle, die länger als 24 h liegen, nicht mehr still übernehmen („morgen“ wäre falsch) – zur Prüfung zeigen
+      if (v.sofort && v.geaendert && Date.now() - Date.parse(v.geaendert) > 24 * 3600e3) {
+        v.sofort = false;
+        v.titel = `Älterer ${v.titel || "Sprachbefehl"} vom ${new Date(v.geaendert).toLocaleDateString("de-DE")} – bitte prüfen (Datum ggf. anpassen)`;
+      }
+      return v;
     } catch { return null; }
   }))).filter((v) => v && v.eintraege.length);
 }

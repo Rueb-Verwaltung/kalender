@@ -751,7 +751,7 @@ function vorschlagKarten() {
   return (S.vorschlaege || []).map((v) => `<div class="karte vorschlag">
     <div class="karte-kopf"><h2>Vorschlag${v.von ? " von " + esc(v.von) : ""}</h2><span class="neben">${v.eintraege.length}</span></div>
     ${v.titel ? `<p class="hinweis" style="margin:0 0 8px">${esc(v.titel)}</p>` : ""}
-    <ul class="vorschau-liste">${v.eintraege.slice(0, 8).map((e) => `<li>${esc(e.titel)}${e.datum ? ` · ${kurzDatum(e.datum)}` : ""}${e.zeit ? ` ${esc(e.zeit)}` : ""}${e.person ? ` · ${esc(e.person)}` : ""}</li>`).join("")}</ul>
+    <ul class="vorschau-liste">${v.eintraege.slice(0, 8).map((e) => `<li>${esc(e.titel || e.sprache)}${e.datum ? ` · ${kurzDatum(e.datum)}` : ""}${e.zeit ? ` ${esc(e.zeit)}` : ""}${e.person ? ` · ${esc(e.person)}` : ""}</li>`).join("")}</ul>
     <div class="knopf-reihe"><button type="button" class="knopf" data-vs-weg="${esc(v.datei)}">Verwerfen</button><button type="button" class="knopf primaer" data-vs-ok="${esc(v.datei)}">Übernehmen</button></div></div>`).join("");
 }
 async function vorschlagErledigen(datei, uebernehmen) {
@@ -760,7 +760,7 @@ async function vorschlagErledigen(datei, uebernehmen) {
   try {
     if (uebernehmen) await speichern((d) => {
       for (const e of v.eintraege) {
-        const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
+        const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel || e.sprache, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
         if (e.zuruf) basis.zuruf = true;
         if (e.mitHaken === false && e.datum) d.termine.push({ ...basis, datum: e.datum, ende: "" });
         else d.aufgaben.push({ ...basis, faellig: e.datum || "", erledigt: null });
