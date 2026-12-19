@@ -252,14 +252,46 @@ function aufgabenAusZeilen(zeilen) {
   }));
 }
 
+/* ---------- Einzelne Kalender (C92) ----------
+   Jeder Eintrag gehört genau einem Kalender: Geburtstag vor Abfall vor Person, sonst „Allgemein“.
+   In der App erscheinen alle zusammen (Farbe je Kalender); exportiert wird jeder auch einzeln. */
+const KALENDER = [
+  { id: "peter", name: "Peter", farbe: "#5b9cf5", flaeche: "var(--p-peter)" },
+  { id: "jana", name: "Jana", farbe: "#4cc38a", flaeche: "var(--p-jana)" },
+  { id: "gemeinsam", name: "Peter & Jana", farbe: "#3fb0c0", flaeche: "var(--p-beide)" },
+  { id: "kinder", name: "Kinder", farbe: "#e5b84b", flaeche: "var(--p-kinder)" },
+  { id: "familie", name: "Familie", farbe: "#a78bfa", flaeche: "var(--p-familie)" },
+  { id: "geburtstage", name: "Geburtstage", farbe: GEBURTSTAG_FARBE, flaeche: "var(--p-geb)" },
+  { id: "abfall", name: "Abfall", farbe: "#8a8884", flaeche: "var(--p-ohne)" },
+  { id: "allgemein", name: "Allgemein", farbe: "#9a9a9a", flaeche: "var(--p-ohne)" },
+];
+function kalenderVon(x) {
+  if (istGeburtstag(x)) return "geburtstage";
+  if (/^m(ü|ue)ll$|^abfall/i.test(x?.bereich || "")) return "abfall";
+  return { "Peter": "peter", "Jana": "jana", "Peter & Jana": "gemeinsam", "Kinder": "kinder", "Familie": "familie" }[x?.person] || "allgemein";
+}
+// Nur Einträge eines Kalenders (ohne Kalender-Id: alle)
+function kalenderDaten(d, id) {
+  if (!id) return d;
+  const p = (x) => kalenderVon(x) === id;
+  return { ...d, termine: (d.termine || []).filter(p), aufgaben: (d.aufgaben || []).filter(p) };
+}
+function kalenderAnzahl(d, id) {
+  const k = kalenderDaten(d, id);
+  return k.termine.length + k.aufgaben.filter((a) => !a.erledigt && a.faellig).length;
+}
+const kalenderDateiname = (k) => "Rueb " + k.name.replace(/&/g, "und").replace(/[\\/:*?"<>|]/g, "");
+
 /* ---------- Export: .ics ---------- */
-function icsText(d) {
+function icsText(d, kalId) {
+  const kal = KALENDER.find((k) => k.id === kalId);
+  d = kalenderDaten(d, kalId);
   const e = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const falten = (z) => { const b = new TextEncoder(); let aus = "", zeile = ""; for (const ch of z) { if (b.encode(zeile + ch).length > 74) { aus += zeile + "\r\n "; zeile = ""; } zeile += ch; } return aus + zeile; };
   const tag = (iso) => iso.replace(/-/g, "");
   const rrule = (r) => (r ? `RRULE:FREQ=${{ tag: "DAILY", woche: "WEEKLY", monat: "MONTHLY", jahr: "YEARLY" }[r.einheit]};INTERVAL=${r.intervall || 1}` : null);
   const stempel = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
-  const z = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rueb Verwaltung//Kalender//DE", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Rüb Kalender", "X-WR-TIMEZONE:Europe/Berlin",
+  const z = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rueb Verwaltung//Kalender//DE", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${kal ? "Rüb – " + kal.name : "Rüb Kalender"}`, "X-WR-TIMEZONE:Europe/Berlin", ...(kal ? [`X-APPLE-CALENDAR-COLOR:${kal.farbe}`] : []),
     "BEGIN:VTIMEZONE", "TZID:Europe/Berlin",
     "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
     "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
@@ -356,6 +388,9 @@ async function exportSchreiben(archiv = false) {
   }
   await OD.dateiSchreiben(`${CFG.export}/Kalender aktuell.ics`, ics, ICS_TYP);
   await OD.dateiSchreiben(`${CFG.export}/Aufgaben aktuell.xlsx`, xlsx, XLSX_TYP);
+  // Jeder Kalender auch einzeln (C92) – unabhängig von der App auf jedem Gerät importierbar
+  await OD.ordnerSicher(`${CFG.export}/Einzelne Kalender`);
+  for (const kal of KALENDER) await OD.dateiSchreiben(`${CFG.export}/Einzelne Kalender/${kalenderDateiname(kal)}.ics`, icsText(d, kal.id), ICS_TYP);
   await cockpitSchreiben().catch((e) => console.warn("Cockpit", e));
   return { ics, xlsx };
 }

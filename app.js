@@ -346,6 +346,7 @@ function viewMehr() {
   <div class="gruppe"><h2>Export</h2>
     <div class="eintrag"><span class="e-text">Immer aktuell im OneDrive<span class="e-sub">${esc(CFG.export)}: „Kalender aktuell.ics“ und „Aufgaben aktuell.xlsx“, nach jeder Änderung neu${akt ? " · zuletzt " + esc(new Date(akt).toLocaleString("de-DE")) : ""}</span></span></div>
     <div class="eintrag"><span class="e-text">Monatliche Sicherung<span class="e-sub">${esc(CFG.archiv)} · ${d.export?.monat ? "zuletzt für " + esc(d.export.monat) : "noch keine"} (beim ersten Öffnen im Monat)</span></span></div>
+    <button class="eintrag" id="m-kalender"><span class="e-text">Einzelne Kalender exportieren<span class="e-sub">${KALENDER.map((k) => `<i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}`).join(" ")}<br>Je Kalender eine .ics-Datei – für iPhone, iPad, Android, Outlook, Google; auch ohne diese App. Immer aktuell auch im OneDrive unter „Einzelne Kalender“.</span></span>${ic("pfeil", "pfeil")}</button>
     <button class="eintrag" id="m-export"><span class="e-text">Jetzt exportieren und herunterladen<span class="e-sub">.ics öffnet Outlook, Google und Apple Kalender · .xlsx öffnet Excel</span></span>${ic("pfeil", "pfeil")}</button>
   </div>
   <div class="gruppe"><h2>Jahresdaten</h2>
@@ -676,6 +677,20 @@ async function jetztExportieren(knopf) {
     render();
   } catch (e) { fehler(e); } finally { knopf.disabled = false; }
 }
+// Einzelne Kalender (C92): Auswahl, dann Download je Kalender
+function kalenderWahl() {
+  const d = S.daten;
+  const zeilen = KALENDER.map((k) => { const n = kalenderAnzahl(d, k.id);
+    return `<button type="button" class="eintrag" data-kal="${k.id}" ${n ? "" : "disabled"}><span class="e-text"><i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}<span class="e-sub">${n} Eintr${n === 1 ? "ag" : "äge"}</span></span>${ic("pfeil", "pfeil")}</button>`; }).join("");
+  const dlg = blattOeffnen(blattHtml("Kalender exportieren", `
+    <p class="vorschau">Tippen Sie einen Kalender an: Die .ics-Datei wird heruntergeladen. Öffnen Sie sie auf dem Gerät, wird der Kalender dort mit seinem Namen angelegt (iPhone/iPad: Datei antippen → „Alle hinzufügen“; Android: mit Google Kalender öffnen; PC: in Outlook öffnen).</p>
+    <div class="gruppe">${zeilen}<button type="button" class="eintrag" data-kal=""><span class="e-text">Alle zusammen<span class="e-sub">Ein Kalender „Rüb Kalender“ mit allem</span></span>${ic("pfeil", "pfeil")}</button></div>`, `<button type="button" class="knopf" data-zu>Schließen</button>`));
+  dlg.querySelectorAll("[data-kal]").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.kal, kal = KALENDER.find((k) => k.id === id);
+    herunterladen(icsText(S.daten, id || undefined), `${kal ? kalenderDateiname(kal) : "Rueb Kalender"}.ics`, ICS_TYP);
+    status(`Exportiert: ${kal ? kal.name : "alle Kalender"}`);
+  }));
+}
 async function importieren(datei) {
   try {
     const zeilen = await xlsxLesen(await datei.arrayBuffer(), "Aufgaben");
@@ -870,6 +885,7 @@ function binde(main) {
   }));
   wischenBinden(main);
   $("#m-export", main)?.addEventListener("click", (e) => jetztExportieren(e.currentTarget));
+  $("#m-kalender", main)?.addEventListener("click", kalenderWahl);
   $("#m-import", main)?.addEventListener("click", () => $("#m-datei", main).click());
   $("#m-datei", main)?.addEventListener("change", (e) => { if (e.target.files[0]) importieren(e.target.files[0]); e.target.value = ""; });
   $("#m-abfall", main)?.addEventListener("click", () => $("#m-abfall-datei", main).click());
