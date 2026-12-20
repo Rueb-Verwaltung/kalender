@@ -145,6 +145,30 @@ function kalenderTreffer() {
   return `${termine.length ? `<div class="karte"><div class="karte-kopf"><h2>Termine</h2><span class="neben">${termine.length}</span></div><ul class="liste">${termine.map((x) => terminZeile(x.t, x.start, true)).join("")}</ul></div>` : ""}
     ${aufg.length ? `<div class="karte"><div class="karte-kopf"><h2>Offene Aufgaben</h2><span class="neben">${aufg.length}</span></div><ul class="liste">${aufg.map((a) => aufgabeZeile(a)).join("")}</ul></div>` : ""}`;
 }
+// Monatszelle: bis zu 3 Einträge mit Titel als farbige Etiketten (Farbe der Person), Rest als „+n“ (C125)
+function monatChips(liste, h) {
+  const sortiert = [...liste].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
+  const chip = (x) => {
+    if (x.art === "fest") return `<i class="kc kc-fest">${esc(x.f.titel)}</i>`;
+    if (x.art === "ferien") return "";
+    const y = x.t || x.a || x.w, aufgabe = x.art !== "termin";
+    const ueber = aufgabe && (y.faellig || y.datum) < h;
+    return `<i class="kc${aufgabe ? " kc-aufgabe" : ""}${ueber ? " ueber" : ""}" style="--pf:${eintragFlaeche(y)}">${esc(y.titel)}</i>`;
+  };
+  const chips = sortiert.map(chip).filter(Boolean);
+  return chips.slice(0, 3).join("") + (chips.length > 3 ? `<i class="kc kc-mehr">+${chips.length - 3}</i>` : "");
+}
+// Wischen links/rechts blättert Monat bzw. Woche (C125)
+function wischen(el, weiter) {
+  if (!el) return;
+  let x0 = null, y0 = 0;
+  el.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (x0 === null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); weiter(dx < 0 ? 1 : -1); }
+  });
+}
 function kalenderAnsicht() {
   if (A.ansicht === "woche") return viewWoche();
   const [j, m] = A.monat.split("-").map(Number), erster = `${A.monat}-01`;
@@ -158,7 +182,7 @@ function kalenderAnsicht() {
     const fest = liste.find((x) => x.art === "fest"), ferien = liste.find((x) => x.art === "ferien");
     zellen += `<button type="button" class="kt${ferien ? " ferien" : ""}${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}${ferien ? ", " + esc(ferien.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
       <span class="kt-zahl">${+d.slice(8)}</span>
-      <span class="kt-punkte">${fest ? `<i class="p-fest"></i>` : ""}${termine.slice(0, fest ? 2 : 3).map((x) => `<i class="p-termin" style="background:${eintragFlaeche(x.t)}"></i>`).join("")}${aufg.slice(0, termine.length || fest ? 2 : 3).map((x) => { const y = x.a || x.w; return `<i class="p-aufgabe${(y.faellig || y.datum) < h ? " ueber" : ""}" style="background:${eintragFlaeche(y)}"></i>`; }).join("")}</span>
+      <span class="kt-chips">${monatChips(liste, h)}</span>
     </button>`;
   }
   const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
@@ -166,16 +190,16 @@ function kalenderAnsicht() {
   const wvUeber = A.tag === h ? (S.wv || []).filter((w) => w.datum < h && passtFilter(w)) : [];
   const imMonat = [...e.values()].flat().map((x) => x.t || x.a || x.w).filter(Boolean);
   return `<div class="karte kal">
-    <div class="kal-kopf">
+    <h2 class="kal-titel">${MONATE[m - 1]} ${j}</h2>
+    <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
+    <div class="kal-gitter" id="k-gitter">${zellen}</div>
+    <div class="kal-kopf kal-unten">
       <button type="button" class="kal-pfeil" id="k-zurueck" aria-label="Voriger Monat">${ic("links")}</button>
-      <h2>${MONATE[m - 1]} ${j}</h2>
+      ${A.monat !== h.slice(0, 7) || A.tag !== h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : `<span class="kal-wisch">wischen zum Blättern</span>`}
       <button type="button" class="kal-pfeil" id="k-vor" aria-label="Nächster Monat">${ic("pfeil")}</button>
     </div>
-    <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
-    <div class="kal-gitter">${zellen}</div>
     ${legende(imMonat)}
     ${ansichtWahl()}
-    ${A.monat !== h.slice(0, 7) || A.tag !== h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}
   </div>
   <div class="karte">
     <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
@@ -938,6 +962,7 @@ function binde(main) {
   $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
   $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });
   $("#k-vor", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", 1).slice(0, 7); render(); });
+  wischen($("#k-gitter", main), (r) => { A.monat = plusMonate(A.monat + "-01", r).slice(0, 7); render(); });
   $$(".k-ansicht button", main).forEach((b) => b.addEventListener("click", () => { A.ansicht = b.dataset.ansicht; LS.set("ansicht", A.ansicht); render(); }));
   $("#w-zurueck", main)?.addEventListener("click", () => { A.tag = plusTage(A.tag, -7); A.monat = A.tag.slice(0, 7); render(); });
   $("#w-vor", main)?.addEventListener("click", () => { A.tag = plusTage(A.tag, 7); A.monat = A.tag.slice(0, 7); render(); });

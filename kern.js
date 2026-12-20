@@ -179,7 +179,7 @@ function bereichFarbe(bereich) {
   return FARBEN[h % FARBEN.length];
 }
 // Farbe gehört der Person: Peter blau, Jana grün, beide blau-grün, ohne Zuständigkeit grau
-const PERSON_FARBE = { "Peter": "#5b9cf5", "Jana": "#4cc38a", "Peter & Jana": "#5b9cf5,#4cc38a", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
+const PERSON_FARBE = { "Peter": "#4a7cff", "Jana": "#7ccf3c", "Peter & Jana": "#4a7cff,#7ccf3c", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
 const GEBURTSTAG_FARBE = "#ec5fb0";
 const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "");
 /* Geburtstage erinnern (C100): Standard 7 Tage vorher, am Vortag und am Tag selbst, jeweils 9 Uhr.
@@ -280,8 +280,8 @@ function aufgabenAusZeilen(zeilen) {
    Jeder Eintrag gehört genau einem Kalender: Geburtstag vor Abfall vor Person, sonst „Allgemein“.
    In der App erscheinen alle zusammen (Farbe je Kalender); exportiert wird jeder auch einzeln. */
 const KALENDER = [
-  { id: "peter", name: "Peter", farbe: "#5b9cf5", flaeche: "var(--p-peter)" },
-  { id: "jana", name: "Jana", farbe: "#4cc38a", flaeche: "var(--p-jana)" },
+  { id: "peter", name: "Peter", farbe: "#4a7cff", flaeche: "var(--p-peter)" },
+  { id: "jana", name: "Jana", farbe: "#7ccf3c", flaeche: "var(--p-jana)" },
   { id: "gemeinsam", name: "Peter & Jana", farbe: "#3fb0c0", flaeche: "var(--p-beide)" },
   { id: "kinder", name: "Kinder", farbe: "#e5b84b", flaeche: "var(--p-kinder)" },
   { id: "familie", name: "Familie", farbe: "#a78bfa", flaeche: "var(--p-familie)" },

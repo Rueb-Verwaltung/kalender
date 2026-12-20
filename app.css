@@ -439,12 +439,27 @@ a.zeile { color: inherit; text-decoration: none; }
 .kal-wt, .kal-gitter { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .kal-wt span { text-align: center; font-size: 12px; color: var(--text-2); padding: 2px 0 6px; }
 .kt {
-  aspect-ratio: 1 / 1.05; min-height: 42px; border: 0; border-radius: 10px; background: transparent; color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 6px 0 0;
-  font-variant-numeric: tabular-nums;
+  min-height: 74px; min-width: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 3px 1px 2px;
+  font-variant-numeric: tabular-nums; overflow: hidden;
 }
+.kt .kt-zahl { align-self: center; }
+.kal-gitter { touch-action: pan-y; }
+.kal-titel { margin: 2px 4px 8px; font-size: 17px; font-weight: 600; }
+.kal-unten { margin: 10px 2px 4px; }
+.kal-wisch { font-size: 12px; color: var(--text-2); }
+/* Monatszelle mit Titeln (C125): Etikett in Personenfarbe, Aufgaben mit Rahmen statt Fläche */
+.kt-chips { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kc { display: block; font-style: normal; font-size: 10.5px; line-height: 15px; height: 15px; padding: 0 3px; border-radius: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: clip; text-align: left; background: var(--pf, var(--p-ohne)); color: var(--chip-text); }
+.kc-aufgabe { background: transparent; color: var(--text); box-shadow: inset 3px 0 0 0 var(--pf-rand, #888); padding-left: 5px; }
+.kc-aufgabe { --pf-rand: var(--pf); }
+.kc-aufgabe.ueber { color: var(--marke); }
+.kc-fest { background: var(--flaeche-2); color: var(--text-2); }
+.kc-mehr { background: transparent; color: var(--text-2); padding: 0 2px; }
+.kt.fremd .kc { opacity: .8; }
 .kt.fremd { color: var(--text-2); opacity: .45; }
-.kt-zahl { width: 28px; height: 28px; line-height: 28px; border-radius: 50%; font-size: 15px; }
+.kt-zahl { width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; font-size: 15px; }
 .kt.heute .kt-zahl { box-shadow: inset 0 0 0 1.5px var(--text); font-weight: 600; }
 .kt.gewaehlt .kt-zahl { background: var(--akzent); color: var(--auf-akzent); font-weight: 600; }
 .kt-punkte { display: flex; gap: 3px; height: 6px; }
@@ -454,9 +469,9 @@ a.zeile { color: inherit; text-decoration: none; }
 .p-aufgabe.ueber { box-shadow: 0 0 0 1.5px var(--marke); }
 /* Kennzeichnung (siehe DESIGN.md): Farbe der Person am Abhaken-Kreis bzw. als Punkt vor der Uhrzeit.
    Keine Seitenstreifen. Eigene Töne für hell, damit jede Farbe mind. 3:1 erreicht. */
-:root { --p-peter: #5b9cf5; --p-jana: #4cc38a; --p-beide: linear-gradient(135deg, #5b9cf5 50%, #4cc38a 50%); --p-kinder: #e5b84b; --p-familie: #a78bfa; --p-geb: #ec5fb0; --p-ohne: #8a8884; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --p-peter: #2f6fd6; --p-jana: #1f8a55; --p-beide: linear-gradient(135deg, #2f6fd6 50%, #1f8a55 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; } }
-:root[data-theme="light"] { --p-peter: #2f6fd6; --p-jana: #1f8a55; --p-beide: linear-gradient(135deg, #2f6fd6 50%, #1f8a55 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; }
+:root { --p-peter: #4a7cff; --p-jana: #7ccf3c; --p-beide: linear-gradient(135deg, #4a7cff 50%, #7ccf3c 50%); --p-kinder: #e5b84b; --p-familie: #a78bfa; --p-geb: #ec5fb0; --p-ohne: #8a8884; --chip-text: #0b0b0b; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; } }
+:root[data-theme="light"] { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; }
 .t-punkt { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--pf, var(--p-ohne)); }
 .etiketten { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px;
