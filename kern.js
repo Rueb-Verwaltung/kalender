@@ -20,18 +20,22 @@ const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "A
 const wochentag = (iso) => WT[zuDatum(iso).getUTCDay()];
 
 /* ---------- Wiederholung: { einheit: "tag"|"woche"|"monat"|"jahr", intervall: n } ---------- */
-const EINHEITEN = [["", "Keine"], ["tag", "Täglich"], ["woche", "Wöchentlich"], ["monat", "Monatlich"], ["jahr", "Jährlich"]];
+const EINHEITEN = [["", "Keine"], ["tag", "Täglich"], ["werktag", "Jeden Werktag (Mo–Fr)"], ["woche", "Wöchentlich"], ["monat", "Monatlich"], ["monat3", "Vierteljährlich"], ["monat6", "Halbjährlich"], ["jahr", "Jährlich"]];
+// Auswahl ↔ gespeicherte Wiederholung: „monat3“ = { einheit: "monat", intervall: 3 } (Datenformat bleibt gleich)
+const einheitWahl = (r) => !r ? "" : r.einheit === "monat" && (r.intervall === 3 || r.intervall === 6) ? "monat" + r.intervall : r.einheit;
 function rhythmusText(r) {
   if (!r) return "einmalig";
   const n = r.intervall || 1;
   if (r.einheit === "monat" && n === 6) return "halbjährlich";
   if (r.einheit === "monat" && n === 3) return "vierteljährlich";
+  if (r.einheit === "werktag") return n === 1 ? "jeden Werktag" : `alle ${n} Werktage`;
   const t = { tag: ["täglich", "Tage"], woche: ["wöchentlich", "Wochen"], monat: ["monatlich", "Monate"], jahr: ["jährlich", "Jahre"] }[r.einheit];
   return !t ? "einmalig" : n === 1 ? t[0] : `alle ${n} ${t[1]}`;
 }
 function naechstes(iso, r, tag) {
   const n = Math.max(1, r.intervall || 1);
   if (r.einheit === "tag") return plusTage(iso, n);
+  if (r.einheit === "werktag") { let d = iso; for (let i = 0; i < n; i++) { do d = plusTage(d, 1); while ([0, 6].includes(new Date(d + "T12:00:00").getDay())); } return d; }
   if (r.einheit === "woche") return plusTage(iso, 7 * n);
   if (r.einheit === "monat") return plusMonate(iso, n, tag);
   return plusMonate(iso, 12 * n, tag);
@@ -310,7 +314,7 @@ function icsText(d, kalId) {
   const e = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const falten = (z) => { const b = new TextEncoder(); let aus = "", zeile = ""; for (const ch of z) { if (b.encode(zeile + ch).length > 74) { aus += zeile + "\r\n "; zeile = ""; } zeile += ch; } return aus + zeile; };
   const tag = (iso) => iso.replace(/-/g, "");
-  const rrule = (r) => (r ? `RRULE:FREQ=${{ tag: "DAILY", woche: "WEEKLY", monat: "MONTHLY", jahr: "YEARLY" }[r.einheit]};INTERVAL=${r.intervall || 1}` : null);
+  const rrule = (r) => (!r ? null : r.einheit === "werktag" ? "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" : `RRULE:FREQ=${{ tag: "DAILY", woche: "WEEKLY", monat: "MONTHLY", jahr: "YEARLY" }[r.einheit]};INTERVAL=${r.intervall || 1}`);
   const stempel = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const z = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rueb Verwaltung//Kalender//DE", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${kal ? "Rüb – " + kal.name : "Rüb Kalender"}`, "X-WR-TIMEZONE:Europe/Berlin", ...(kal ? [`X-APPLE-CALENDAR-COLOR:${kal.farbe}`] : []),
     "BEGIN:VTIMEZONE", "TZID:Europe/Berlin",
@@ -547,6 +551,9 @@ function schnellLesen(text, h = heute()) {
   weg(/\sfür\s(die\s)?kinder\s/i, () => { aus.person = "Kinder"; });
   weg(/\sfür\s(peter|jana)\s/i, (m) => { aus.person = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); });
   // Wiederholung
+  weg(/\s(jeden werktag|werktags|werktäglich)\s/i, () => { aus.rhythmus = { einheit: "werktag", intervall: 1 }; });
+  weg(/\s(jedes quartal|vierteljährlich|quartalsweise)\s/i, () => { aus.rhythmus = { einheit: "monat", intervall: 3 }; });
+  weg(/\s(jedes halbjahr|halbjährlich)\s/i, () => { aus.rhythmus = { einheit: "monat", intervall: 6 }; });
   weg(/\s(jeden tag|täglich)\s/i, () => { aus.rhythmus = { einheit: "tag", intervall: 1 }; });
   weg(new RegExp(`\\salle\\s${ZW}\\s(tage|wochen|monate|jahre)\\s`, "i"), (m) => { aus.rhythmus = { einheit: { tage: "tag", wochen: "woche", monate: "monat", jahre: "jahr" }[m[2].toLowerCase()], intervall: zahl(m[1]) || 1 }; });
   weg(/\s(jede woche|wöchentlich)\s/i, () => { aus.rhythmus = { einheit: "woche", intervall: 1 }; });

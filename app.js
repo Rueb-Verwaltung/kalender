@@ -480,13 +480,14 @@ function frage(titel, text, { ja = "Ja" } = {}) {
 const feld = (id, label, wert, extra = "") => `<div class="feld block"><label for="${id}">${label}</label><input id="${id}" value="${esc(wert ?? "")}" autocomplete="off" ${extra}></div>`;
 const bereichListe = () => `<datalist id="bereiche">${alleBereiche().map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`;
 const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"], ["Kinder", "Kinder"], ["Familie", "Familie (alle)"]].map(([w, t]) => `<option value="${w}" ${wert === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
-const rhythmusFelder = (r) => `<div class="feld"><label for="r-einheit">Wiederholung</label><select id="r-einheit">${EINHEITEN.map(([w, t]) => `<option value="${w}" ${(r?.einheit || "") === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-  <div class="feld" id="r-n-feld" ${r ? "" : "hidden"}><label for="r-n">Alle … (Intervall)</label><input id="r-n" type="number" min="1" max="99" inputmode="numeric" value="${r?.intervall || 1}"></div>`;
+const rhythmusFelder = (r) => `<div class="feld"><label for="r-einheit">Wiederholung</label><select id="r-einheit">${EINHEITEN.map(([w, t]) => `<option value="${w}" ${einheitWahl(r) === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+  <div class="feld" id="r-n-feld" ${r && !/^monat[36]$/.test(einheitWahl(r)) ? "" : "hidden"}><label for="r-n">Alle … (Intervall)</label><input id="r-n" type="number" min="1" max="99" inputmode="numeric" value="${r?.intervall || 1}"></div>`;
 function rhythmusLesen(dlg) {
   const e = $("#r-einheit", dlg).value;
+  if (/^monat[36]$/.test(e)) return { einheit: "monat", intervall: +e.slice(5) };
   return e ? { einheit: e, intervall: Math.max(1, +$("#r-n", dlg).value || 1) } : null;
 }
-function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (e) => { $("#r-n-feld", dlg).hidden = !e.target.value; }); }
+function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (e) => { $("#r-n-feld", dlg).hidden = !e.target.value || /^monat[36]$/.test(e.target.value); }); }
 
 /* ---------- Ein Formular für alles ----------
    Ein Eintrag hat Datum, optional Uhrzeit, und den Schalter „Bleibt, bis abgehakt“.
@@ -575,7 +576,7 @@ function eintragBlatt(x, istAufgabe = true) {
       if (r.datum) $("#e-datum", dlg).value = r.datum;
       $("#e-von", dlg).value = r.zeit; $("#e-bis", dlg).value = r.zeitEnde;
       if (r.person) $("#e-person", dlg).value = r.person;
-      $("#r-einheit", dlg).value = r.rhythmus?.einheit || ""; $("#r-n", dlg).value = r.rhythmus?.intervall || 1;
+      $("#r-einheit", dlg).value = einheitWahl(r.rhythmus); $("#r-n", dlg).value = r.rhythmus?.intervall || 1;
       $("#r-n-feld", dlg).hidden = !r.rhythmus;
       anpassen();
     };
