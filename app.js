@@ -102,7 +102,7 @@ function standAktuell() {
 const farbStil = (x) => `style="--pf:${eintragFlaeche(x)}"`;
 // Etiketten neben dem Namen: Art, Bereich, Person (in ihrer Farbe)
 const extraEtiketten = (x) => `${x.von && x.von !== wer() && x.von !== x.person ? `<span class="chip">von ${esc(x.von)}</span>` : ""}${x.kommentare?.length ? `<span class="chip">${x.kommentare.length} Kommentar${x.kommentare.length === 1 ? "" : "e"}</span>` : ""}`;
-const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">${x ? extraEtiketten(x) : ""}${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag({ titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip chip-bereich" style="--bf:${bereichFarbe(bereich)}">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
+const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">${x ? extraEtiketten(x) : ""}${art ? `<span class="chip">${art}</span>` : ""}${istGeburtstag(x || { titel }) ? `<span class="chip chip-person" style="--pf:var(--p-geb)">Geburtstag</span>` : ""}${bereich ? `<span class="chip chip-bereich" style="--bf:${bereichFarbe(bereich)}">${esc(bereich)}</span>` : ""}${person ? `<span class="chip chip-person" style="--pf:${personFlaeche(person)}">${esc(person)}</span>` : ""}</span>`;
 function legende(liste) {
   const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
   const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
@@ -151,9 +151,8 @@ function monatChips(liste, h) {
   const chip = (x) => {
     if (x.art === "fest") return `<i class="kc kc-fest">${esc(x.f.titel)}</i>`;
     if (x.art === "ferien") return "";
-    const y = x.t || x.a || x.w, aufgabe = x.art !== "termin";
-    const ueber = aufgabe && (y.faellig || y.datum) < h;
-    return `<i class="kc${aufgabe ? " kc-aufgabe" : ""}${ueber ? " ueber" : ""}" style="--pf:${eintragFlaeche(y)}">${esc(y.titel)}</i>`;
+    if (x.art !== "termin") return "";   // C126: Aufgaben nicht im Gitter, sie stehen getrennt in der Tagesübersicht
+    return `<i class="kc" style="--pf:${eintragFlaeche(x.t)}">${esc(x.t.titel)}</i>`;
   };
   const chips = sortiert.map(chip).filter(Boolean);
   return chips.slice(0, 3).join("") + (chips.length > 3 ? `<i class="kc kc-mehr">+${chips.length - 3}</i>` : "");
@@ -188,7 +187,9 @@ function kalenderAnsicht() {
   const tagListe = e.get(A.tag) || eintraegeVon(A.tag, A.tag).get(A.tag) || [];
   const ueberfaellig = A.tag === h ? offeneAufgaben().filter((a) => a.faellig && a.faellig < h && passtFilter(a)) : [];
   const wvUeber = A.tag === h ? (S.wv || []).filter((w) => w.datum < h && passtFilter(w)) : [];
-  const imMonat = [...e.values()].flat().map((x) => x.t || x.a || x.w).filter(Boolean);
+  const imMonat = [...e.values()].flat().map((x) => x.t).filter(Boolean);
+  const tagSortiert = [...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
+  const tagTermine = tagSortiert.filter((x) => ["termin", "fest", "ferien"].includes(x.art)), tagAufgaben = tagSortiert.filter((x) => x.art === "aufgabe" || x.art === "wv");
   return `<div class="karte kal">
     <h2 class="kal-titel">${MONATE[m - 1]} ${j}</h2>
     <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
@@ -201,14 +202,19 @@ function kalenderAnsicht() {
     ${legende(imMonat)}
     ${ansichtWahl()}
   </div>
-  <div class="karte">
-    <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)}</h2><span class="neben">${tagListe.length || ""}</span></div>
-    ${tagListe.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
-      ${[...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q))).map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}
+  <div class="karte k-termine">
+    <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)} · Termine</h2><span class="neben">${tagTermine.length || ""}</span></div>
+    ${tagTermine.length ? `<ul class="liste">${tagTermine.map(tagZeile).join("")}</ul>` : `<p class="leer">Keine Termine.</p>`}
+  </div>
+  <div class="karte k-aufgaben">
+    <div class="karte-kopf"><h2>Aufgaben</h2><span class="neben">${tagAufgaben.length + ueberfaellig.length + wvUeber.length || ""}</span></div>
+    ${tagAufgaben.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
+      ${tagAufgaben.map(tagZeile).join("")}
       ${ueberfaellig.length || wvUeber.length ? `<li class="trenner">Überfällig</li>${wvUeber.map(wvZeile).join("")}${ueberfaellig.map((a) => aufgabeZeile(a)).join("")}` : ""}
-    </ul>` : `<p class="leer">Nichts geplant.</p>`}
+    </ul>` : `<p class="leer">Keine Aufgaben fällig.</p>`}
   </div>`;
 }
+const tagZeile = (x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a);
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
 const zeitSchluessel = (x) => { if (x.art === "fest" || x.art === "ferien") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
 function festZeile(f) {
@@ -517,7 +523,6 @@ function rhythmusBinden(dlg) { $("#r-einheit", dlg).addEventListener("change", (
    Ein Eintrag hat Datum, optional Uhrzeit, und den Schalter „Bleibt, bis abgehakt“.
    Mit Haken: gespeichert als Aufgabe (bleibt überfällig stehen). Ohne Haken: als Termin (verschwindet nach dem Tag).
    Die Datei behält beide Listen; so bleiben ältere Versionen, Excel-Sicherung und Rückimport gültig. */
-const OHNE_HAKEN = /geburtstag|feiertag|urlaub|ferien|namenstag|jahrestag|hochzeitstag/i;
 // Spracheingabe über die Spracherkennung des Browsers (Chrome: Google-Spracherkennung). Ohne sie: Mikrofon der Tastatur.
 const SPRACHE = window.SpeechRecognition || window.webkitSpeechRecognition;
 const MIKRO_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v3.5M9 20.5h6"/></svg>`;
@@ -552,10 +557,13 @@ function eintragBlatt(x, istAufgabe = true) {
       <div class="feld" id="e-bis-feld" ${x.zeit ? "" : "hidden"}><label for="e-bis">Bis</label><input type="time" id="e-bis" value="${esc(x.zeitEnde || "")}"></div>
       ${rhythmusFelder(x.rhythmus)}
     </div>
-    <label class="schalter-feld">
-      <span class="e-text">Bleibt, bis abgehakt<span class="e-sub" id="e-haken-text"></span></span>
-      <input type="checkbox" class="schalter" id="e-haken" ${istAufgabe ? "checked" : ""}>
-    </label>
+    <div class="seg-feld e-art-feld"><span class="lbl">${neu ? "Termin oder Aufgabe?" : "Art"}</span>
+      <div class="segment" id="e-art" role="group" aria-label="Termin oder Aufgabe">
+        <button type="button" data-w="termin" aria-pressed="${!neu && !istAufgabe}">Termin</button><button type="button" data-w="aufgabe" aria-pressed="${!neu && istAufgabe}">Aufgabe</button>
+      </div>
+      <span class="e-sub" id="e-haken-text"></span>
+      <input type="checkbox" id="e-haken" hidden ${istAufgabe ? "checked" : ""}>
+    </div>
     <div class="feldgruppe">
       ${personWahl("e-person", x.person)}
       ${feld("e-bereich", "Bereich", x.bereich, 'list="bereiche"')}
@@ -583,11 +591,12 @@ function eintragBlatt(x, istAufgabe = true) {
     $("#e-bis-feld", dlg).hidden = !mitZeit;
     $("#e-erinnern-feld", dlg).hidden = !mitZeit;
     $("#e-ende-feld", dlg).hidden = haken.checked;   // mehrtägig nur ohne Haken
-    $("#e-haken-text", dlg).textContent = haken.checked
-      ? "Wird er übersehen, steht er als überfällig da, bis Sie ihn abhaken."
-      : "Verschwindet nach dem Tag. Gut für Geburtstage, Feiertage, Urlaub.";
+    $$("#e-art [data-w]", dlg).forEach((b) => b.setAttribute("aria-pressed", String(hakenGesetzt && (b.dataset.w === "aufgabe") === haken.checked)));
+    $("#e-haken-text", dlg).textContent = !hakenGesetzt ? "Bitte wählen."
+      : haken.checked ? "Aufgabe: bleibt offen und wird überfällig, bis Sie sie abhaken."
+      : "Termin: steht im Kalender und verschwindet nach dem Tag.";
   };
-  $("#e-titel", dlg).addEventListener("input", (e) => { if (!hakenGesetzt) { haken.checked = !OHNE_HAKEN.test(e.target.value); anpassen(); } });
+  $$("#e-art [data-w]", dlg).forEach((b) => b.addEventListener("click", () => { haken.checked = b.dataset.w === "aufgabe"; hakenGesetzt = true; anpassen(); }));
   haken.addEventListener("change", () => { hakenGesetzt = true; anpassen(); });
   $("#e-von", dlg).addEventListener("input", anpassen);
   anpassen();
@@ -618,6 +627,7 @@ function eintragBlatt(x, istAufgabe = true) {
       erinnern: zeit && er !== "" ? +er : null, mitHaken: haken.checked };
   };
   const pruefen = (w) => {
+    if (!hakenGesetzt) return "Bitte wählen: Termin oder Aufgabe.";
     if (!w.titel) return "Bitte eintragen, worum es geht.";
     if (!w.mitHaken && !w.datum) return "Ohne Abhaken braucht der Eintrag ein Datum.";
     if (w.rhythmus && !w.datum) return "Für eine Wiederholung braucht es ein Datum.";
@@ -910,7 +920,7 @@ function auftragAusfuehren() {
     const schnell = $("#e-schnell", dlg);
     if (schnell) { schnell.value = satz; schnell.dispatchEvent(new Event("input")); }
     const haken = $("#e-haken", dlg);
-    if (haken) { haken.checked = a.typ !== "termin"; haken.dispatchEvent(new Event("change")); }
+    if (haken && a.typ) { haken.checked = a.typ !== "termin"; haken.dispatchEvent(new Event("change")); }
     status(`${a.typ === "termin" ? "Termin" : "Aufgabe"} vorbereitet – bitte prüfen und „Sichern“ tippen`);
     return;
   }

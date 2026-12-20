@@ -181,7 +181,8 @@ function bereichFarbe(bereich) {
 // Farbe gehört der Person: Peter blau, Jana grün, beide blau-grün, ohne Zuständigkeit grau
 const PERSON_FARBE = { "Peter": "#4a7cff", "Jana": "#7ccf3c", "Peter & Jana": "#4a7cff,#7ccf3c", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
 const GEBURTSTAG_FARBE = "#ec5fb0";
-const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "");
+// Nur echte Geburtstage (Termine) – Aufgaben mit dem Wort „Geburtstag“ (Geschenk, Blumen …) behalten die Personenfarbe (C126)
+const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "") && !(x && ("faellig" in x || "erledigt" in x || x.art === "aufgabe"));
 /* Geburtstage erinnern (C100): Standard 7 Tage vorher, am Vortag und am Tag selbst, jeweils 9 Uhr.
    Änderbar unter Mehr › Geburtstage; gespeichert als d.geburtstagErinnern = [Tage vorher, …] (optional, abwärtskompatibel). */
 const GEB_WAHL = [[14, "2 Wochen"], [7, "1 Woche"], [3, "3 Tage"], [1, "Vortag"], [0, "am Tag"]];
