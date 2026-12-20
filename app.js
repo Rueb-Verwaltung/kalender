@@ -60,6 +60,15 @@ const fuerMich = (a) => A.wen === "alle" || !wer() || !a.person || a.person === 
 
 /* ---------- Auswertungen ---------- */
 const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
+/* C131: Archiv statt Löschen. Abgehakte und archivierte Einträge wandern als vollständige Kopie
+   (Anleitung, Wiederholung, Unterlage, Kommentare) nach d.archiv – mit Wer und Wann. Nie gelöscht. */
+const archivListe = () => S.daten.archiv || [];
+function archivAblegen(d, x, art, grund, extra = {}) {
+  const e = { id: uid(), ref: x.id, art, grund, am: new Date().toISOString(), wer: wer() || "", eintrag: JSON.parse(JSON.stringify({ ...x, ...extra })) };
+  (d.archiv = d.archiv || []).push(e);
+  return e;
+}
+const amText = (iso) => { const t = new Date(iso); return isNaN(t) ? String(iso || "") : t.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
 const passtFilter = (x) => (!A.bereich || x.bereich === A.bereich)
   && (!A.suche || `${x.titel} ${x.notiz} ${x.bereich}`.toLowerCase().includes(A.suche.toLowerCase()));
 const alleBereiche = () => { const def = definierteBereiche().map((b) => b.name); return [...def, ...[...new Set([...S.daten.aufgaben, ...S.daten.termine].map((x) => x.bereich).filter(Boolean))].filter((b) => !def.includes(b)).sort((a, b) => a.localeCompare(b, "de"))]; };
@@ -310,7 +319,7 @@ function aufgabeZeile(a, opt) {
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${a.bezug ? `<span class="chip chip-bezug">${a.bezug.art === "mail" ? "Mail" : "Datei"}</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${a.bezug ? `<span class="chip chip-bezug">${a.bezug.art === "mail" ? "Mail" : "Datei"}</span>` : ""}${a.anleitung ? `<span class="chip chip-bezug">Anleitung</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -326,7 +335,11 @@ function viewAufgaben() {
     ["Später", l.filter((a) => a.faellig > m30)],
     ["Ohne Datum", l.filter((a) => !a.faellig)],
   ].filter(([, x]) => x.length);
-  const fertig = S.daten.aufgaben.filter((a) => a.erledigt && passtFilter(a)).sort((a, b) => b.erledigt.localeCompare(a.erledigt)).slice(0, 30);
+  // Erledigt: ältere Einträge (erledigt in der Liste) und das Archiv (seit C131, mit Wer und Wann)
+  const fertig = [
+    ...S.daten.aufgaben.filter((a) => a.erledigt && passtFilter(a)).map((a) => ({ titel: a.titel, am: String(a.erledigt), wer: "", knopf: `data-aufgabe="${esc(a.id)}"` })),
+    ...archivListe().filter((e) => e.grund === "erledigt" && e.art !== "termin" && passtFilter(e.eintrag || {})).map((e) => ({ titel: e.eintrag?.titel || "", am: e.am, wer: e.wer, knopf: `data-archiv="${esc(e.id)}"` })),
+  ].sort((a, b) => b.am.localeCompare(a.am)).slice(0, 30);
   return `${wer() ? `<div class="zuruf-zeile"><div class="segment" role="group" aria-label="Wessen Aufgaben"><button type="button" data-wen="meine" aria-pressed="${A.wen !== "alle"}">Meine</button><button type="button" data-wen="alle" aria-pressed="${A.wen === "alle"}">Alle</button></div>
     <button type="button" class="knopf" id="zuruf-neu">Zuruf an ${esc(ICH.filter((p) => p !== wer()).join(" & "))}</button></div>${zurufeHtml()}` : ""}
   <div class="filter">
@@ -336,7 +349,8 @@ function viewAufgaben() {
   ${(S.wv || []).filter(passtFilter).length ? `<div class="karte"><div class="karte-kopf"><h2>Wiedervorlage</h2><span class="neben">${(S.wv || []).filter(passtFilter).length}</span></div><p class="hinweis" style="margin:0 0 6px">Aus dem OneDrive-Ordner „${esc(CFG.wiedervorlage)}“. Erledigt, wenn der Ordner dort weg ist.</p><ul class="liste">${(S.wv || []).filter(passtFilter).map(wvZeile).join("")}</ul></div>` : ""}
   ${gruppen.length ? gruppen.map(([titel, x]) => `<div class="karte"><div class="karte-kopf"><h2${titel === "Überfällig" ? ' class="neg"' : ""}>${titel}</h2><span class="neben">${x.length}</span></div><ul class="liste">${x.map((a) => aufgabeZeile(a, { ohneArt: true })).join("")}</ul></div>`).join("")
     : `<div class="karte"><p class="leer">${S.daten.aufgaben.length ? "Keine offenen Aufgaben für diesen Filter." : "Noch keine Aufgaben. Mit + anlegen oder unter Mehr aus Outlook/Excel importieren."}</p></div>`}
-  ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" data-aufgabe="${esc(a.id)}"><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.erledigt)}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul></details>` : ""}`;
+  ${fertig.length ? `<details class="karte klapp"><summary class="karte-kopf"><h2>Erledigt</h2><span class="neben">${fertig.length}</span></summary><ul class="liste">${fertig.map((a) => `<li><button class="zeile" ${a.knopf}><span class="zeile-haupt"><span class="zeile-titel erledigt">${esc(a.titel)}</span><span class="zeile-sub"><span>erledigt ${datumDe(a.am.slice(0, 10))}${a.wer ? " · " + esc(a.wer) : ""}</span></span></span>${ic("pfeil", "pfeil")}</button></li>`).join("")}</ul>
+    <button type="button" class="knopf" id="a-archiv" style="margin:8px 0 4px">Ganzes Archiv (${archivListe().length})</button></details>` : ""}`;
 }
 
 /* ---------- Wischen nach rechts hakt ab (C18) ----------
@@ -418,6 +432,9 @@ function viewMehr() {
   return `
   <div class="gruppe"><h2>Excel</h2>
     <button class="eintrag" id="m-excel"><span class="e-text">${S.excel ? `Änderungen aus Excel prüfen (${S.excel.liste.length})` : "Änderungen aus Excel holen"}<span class="e-sub">In „Aufgaben aktuell.xlsx“ dürfen Sie arbeiten: Zeilen ändern, neue Zeilen ohne ID anfügen. Die App übernimmt es nach Ihrer Bestätigung und überschreibt die Excel bis dahin nicht.</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
+  <div class="gruppe"><h2>Archiv</h2>
+    <button class="eintrag" id="m-archiv"><span class="e-text">Archiv (${archivListe().length})<span class="e-sub">Abgehakte und archivierte Aufgaben und Termine – mit Wer und Wann, Anleitung und Wiederholung. Wiederherstellen oder erneut anlegen.</span></span>${ic("pfeil", "pfeil")}</button>
   </div>
   <div class="gruppe"><h2>Bereiche</h2>
     <button class="eintrag" id="m-bereiche"><span class="e-text">Bereiche und Farben<span class="e-sub">${definierteBereiche(d).length ? definierteBereiche(d).map((b) => `<i class="t-punkt" style="--pf:${esc(b.farbe)}"></i>${esc(b.name)}`).join(" ") : "Noch keine festen Bereiche – z. B. je Immobilie, Eltern, Privat, Finanzen"}</span></span>${ic("pfeil", "pfeil")}</button>
@@ -539,14 +556,15 @@ function zuhoeren(feld, fertig, knopf) {
 }
 const terminBlatt = (t) => eintragBlatt(t, false);
 const aufgabeBlatt = (a) => eintragBlatt(a, true);
-function eintragBlatt(x, istAufgabe = true) {
+function eintragBlatt(x, istAufgabe = true, vorlage = null) {
+  if (vorlage) x = null;   // C131: „Erneut anlegen“ aus dem Archiv – neuer Eintrag, vorausgefüllt
   const neu = !x;
   const tagVorschlag = aktuellerBereich() === "kalender" ? A.tag : "";
-  x = x || { titel: "", person: "", bereich: "", notiz: "", rhythmus: null };
+  x = x || vorlage || { titel: "", person: "", bereich: "", notiz: "", rhythmus: null };
   const datum = istAufgabe ? x.faellig || (neu ? tagVorschlag : "") : x.datum;
   const mehrOffen = !!(x.ort || x.notiz || x.ende || (x.erinnern != null && x.erinnern !== ""));
-  const dlg = blattOeffnen(blattHtml(neu ? "Neuer Eintrag" : istAufgabe ? "Aufgabe" : "Termin", `
-    ${neu ? `<div class="schnell">
+  const dlg = blattOeffnen(blattHtml(vorlage ? "Erneut anlegen" : neu ? "Neuer Eintrag" : istAufgabe ? "Aufgabe" : "Termin", `
+    ${neu && !vorlage ? `<div class="schnell">
       <input id="e-schnell" placeholder="Sagen oder schreiben: „Morgen 10 Uhr Zahnarzt für Jana“" autocomplete="off" enterkeyhint="done">
       ${SPRACHE ? `<button type="button" class="mikro" id="e-mikro" aria-label="Sprechen">${MIKRO_SVG}</button>` : ""}
     </div>` : ""}
@@ -573,19 +591,22 @@ function eintragBlatt(x, istAufgabe = true) {
       <div class="feld" id="e-erinnern-feld"><label for="e-erinnern">Erinnerung aufs Handy</label><select id="e-erinnern">${ERINNERN.map(([w, t]) => `<option value="${w}" ${String(x.erinnern ?? "") === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       <div class="feld" id="e-ende-feld"><label for="e-ende">Letzter Tag (mehrtägig)</label><input type="date" id="e-ende" value="${esc(x.ende || "")}"></div>
       <div class="feld block"><label for="e-notiz">Notiz</label><textarea id="e-notiz" rows="3">${esc(x.notiz || "")}</textarea></div>
+    </details>
+    <details class="feldgruppe mehr-angaben" id="e-anleitung-feld" ${x.anleitung ? "open" : ""}><summary>Anleitung (was, wo, wie)</summary>
+      <div class="feld block"><label for="e-anleitung">Was ist wo und wie zu tun?</label><textarea id="e-anleitung" rows="5" placeholder="z. B. 1. Unterlagen aus Ordner … holen&#10;2. Formular … ausfüllen&#10;3. Ablage unter …">${esc(x.anleitung || "")}</textarea></div>
     </details>${bereichListe()}
     ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
     ${x.bezug ? bezugHtml(x.bezug) : ""}
     ${!neu ? kommentarHtml(x) : ""}
     ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
-    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf gefahr" id="e-loeschen">Löschen</button>`}
+    `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf" id="e-loeschen">Archivieren</button>`}
      ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
      <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
   bezugBinden(dlg, x.bezug);
   if (!neu) kommentarBinden(dlg, x, istAufgabe);
   const haken = $("#e-haken", dlg);
-  let hakenGesetzt = !neu;
+  let hakenGesetzt = !neu || !!vorlage;
   const anpassen = () => {
     const mitZeit = !!$("#e-von", dlg).value;
     $("#e-bis-feld", dlg).hidden = !mitZeit;
@@ -623,7 +644,7 @@ function eintragBlatt(x, istAufgabe = true) {
     const er = $("#e-erinnern", dlg).value;
     return { titel: $("#e-titel", dlg).value.trim(), datum: $("#e-datum", dlg).value, zeit, zeitEnde: zeit ? $("#e-bis", dlg).value : "",
       ende: haken.checked ? "" : $("#e-ende", dlg).value, ort: $("#e-ort", dlg).value.trim(), person: $("#e-person", dlg).value,
-      bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), rhythmus: rhythmusLesen(dlg),
+      bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), anleitung: $("#e-anleitung", dlg).value.trim(), rhythmus: rhythmusLesen(dlg),
       erinnern: zeit && er !== "" ? +er : null, mitHaken: haken.checked };
   };
   const pruefen = (w) => {
@@ -638,8 +659,8 @@ function eintragBlatt(x, istAufgabe = true) {
   // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
   const ablegen = (d, w) => {
     const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
-    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.bezug ? { bezug: alt.bezug } : {}) };
-    const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, rhythmus: w.rhythmus, erinnern: w.erinnern };
+    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.bezug ? { bezug: alt.bezug } : !alt && vorlage?.bezug ? { bezug: vorlage.bezug } : {}) };
+    const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, anleitung: w.anleitung, rhythmus: w.rhythmus, erinnern: w.erinnern };
     if (alt && istAufgabe === w.mitHaken) {
       Object.assign(alt, gemeinsam, w.mitHaken ? { faellig: w.datum } : { datum: w.datum, ende: w.ende });
       return;
@@ -651,10 +672,16 @@ function eintragBlatt(x, istAufgabe = true) {
     else d.termine.push({ ...basis, ...gemeinsam, datum: w.datum, ende: w.ende });
   };
   $("#e-loeschen", dlg)?.addEventListener("click", async () => {
-    if (!(await frage("Löschen?", `„${x.titel}“${x.rhythmus ? " mit allen Wiederholungen" : ""} wird gelöscht.`, { ja: "Löschen" }))) return;
+    if (!(await frage("Archivieren?", `„${x.titel}“${x.rhythmus ? " mit allen Wiederholungen" : ""} verschwindet aus der Liste und bleibt im Archiv – mit Anleitung, Wiederholung und allen Angaben. Unter Mehr → Archiv lässt es sich wiederherstellen oder erneut anlegen.`, { ja: "Archivieren" }))) return;
     try {
-      await speichern((d) => { if (istAufgabe) d.aufgaben = d.aufgaben.filter((y) => y.id !== x.id); else d.termine = d.termine.filter((y) => y.id !== x.id); });
-      dlg.close(); status("Gelöscht"); render();
+      let aid = null;
+      await speichern((d) => {
+        const l = istAufgabe ? d.aufgaben : d.termine, i = l.findIndex((y) => y.id === x.id);
+        if (i < 0) return;
+        aid = archivAblegen(d, l[i], istAufgabe ? "aufgabe" : "termin", "archiviert").id;
+        l.splice(i, 1);
+      });
+      dlg.close(); status("Archiviert", false, aid && { label: "Rückgängig", fn: () => archivZurueck(aid, true) }); render();
     } catch (e) { fehler(e); }
   });
   $("#e-status", dlg)?.addEventListener("click", async () => {
@@ -714,37 +741,124 @@ function verlaufHtml(id) {
   return v.length ? `<div class="gruppen-titel">Zuletzt erledigt</div><div class="feldgruppe">${v.map((x) => `<div class="feld"><span class="lbl">${datumDe(x.am)}</span><span class="wert">${x.faellig ? "fällig war " + datumDe(x.faellig) : ""}${x.wer ? " · " + esc(x.wer) : ""}</span></div>`).join("")}</div>` : "";
 }
 
-// Erledigen: wiederkehrend → nächste Fälligkeit, sonst als erledigt markieren. Jede Erledigung landet im Verlauf.
+// Erledigen: wiederkehrend → nächste Fälligkeit, sonst aus der Liste ins Archiv (C131). Jede Erledigung landet
+// im Verlauf und als vollständige Kopie mit Wer und Wann im Archiv.
 async function erledigen(id) {
-  let alt = null, eintrag = null;
+  let alt = null, eintrag = null, aid = null;
   const naechste = await speichern((d) => {
-    const a = d.aufgaben.find((x) => x.id === id);
+    const i = d.aufgaben.findIndex((x) => x.id === id), a = d.aufgaben[i];
     if (!a || a.erledigt) return undefined;
-    alt = { faellig: a.faellig, erledigt: a.erledigt }; eintrag = { titel: a.titel, von: a.von, person: a.person };
+    alt = JSON.parse(JSON.stringify(a)); eintrag = { titel: a.titel, von: a.von, person: a.person };
     d.verlauf = d.verlauf || [];
     d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer() });
     if (d.verlauf.length > 3000) d.verlauf = d.verlauf.slice(-3000);
     const n = naechsteFaelligkeit(a);
+    aid = archivAblegen(d, a, "aufgabe", "erledigt", { erledigt: heute() }).id;
     if (n) { a.faellig = n; return n; }
-    a.erledigt = heute();
+    d.aufgaben.splice(i, 1);
     return null;
   });
   if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`);
   status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
-    alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt) });
+    alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt, aid) });
 }
 // Abhaken zurücknehmen: alter Stand der Aufgabe, letzter Verlaufseintrag entfällt
-async function rueckgaengig(id, alt) {
+async function rueckgaengig(id, alt, aid) {
   try {
     await speichern((d) => {
+      const ai = (d.archiv || []).findIndex((e) => e.id === aid);
+      if (ai >= 0) d.archiv.splice(ai, 1);   // Versehen: der Archiveintrag von eben entfällt
       const a = d.aufgaben.find((x) => x.id === id);
-      if (!a) return;
-      a.faellig = alt.faellig; a.erledigt = alt.erledigt;
+      if (a) { a.faellig = alt.faellig; a.erledigt = alt.erledigt; } else d.aufgaben.push(alt);
       const i = (d.verlauf || []).map((v) => v.id).lastIndexOf(id);
       if (i >= 0) d.verlauf.splice(i, 1);
     });
     render(); status("Rückgängig gemacht");
   } catch (e) { fehler(e); }
+}
+
+/* ---------- Archiv (C131) ---------- */
+function archivBlatt() {
+  let filter = "alle", suche = "";
+  const dlg = blattOeffnen(blattHtml("Archiv", `
+    <p class="hinweis" style="margin:0 4px 8px">Nichts wird gelöscht: Abgehakte und archivierte Einträge bleiben hier mit Wer und Wann, Anleitung und Wiederholung.</p>
+    <div class="filter"><input type="search" id="ar-suche" placeholder="Im Archiv suchen" autocomplete="off"></div>
+    <div class="segment" id="ar-filter" role="group" aria-label="Archiv filtern" style="margin:8px 0">${[["alle", "Alle"], ["erledigt", "Erledigt"], ["archiviert", "Archiviert"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${w === filter}">${t}</button>`).join("")}</div>
+    <ul class="liste" id="ar-liste"></ul>`, `<button type="button" class="knopf primaer" data-zu>Schließen</button>`, "arform"));
+  const zeichnen = () => {
+    const q = suche.toLowerCase();
+    const l = archivListe().filter((e) => filter === "alle" || e.grund === filter)
+      .filter((e) => !q || [e.eintrag?.titel, e.eintrag?.notiz, e.eintrag?.anleitung, e.eintrag?.bereich, e.eintrag?.person, e.wer].some((v) => String(v || "").toLowerCase().includes(q)))
+      .slice().sort((a, b) => String(b.am).localeCompare(String(a.am)));
+    $("#ar-liste", dlg).innerHTML = l.length ? l.slice(0, 300).map(archivZeile).join("") : `<li><p class="leer">${archivListe().length ? "Nichts für diesen Filter." : "Das Archiv ist noch leer."}</p></li>`;
+    $$("[data-archiv]", dlg).forEach((b) => b.addEventListener("click", () => archivDetail(b.dataset.archiv)));
+  };
+  $("#ar-suche", dlg).addEventListener("input", (e) => { suche = e.target.value; zeichnen(); });
+  $$("#ar-filter [data-w]", dlg).forEach((b) => b.addEventListener("click", () => { filter = b.dataset.w; $$("#ar-filter [data-w]", dlg).forEach((y) => y.setAttribute("aria-pressed", String(y === b))); zeichnen(); }));
+  $("#arform", dlg).addEventListener("submit", (e) => e.preventDefault());
+  zeichnen();
+}
+function archivZeile(e) {
+  const x = e.eintrag || {};
+  return `<li><button type="button" class="zeile" data-archiv="${esc(e.id)}"><span class="zeile-haupt"><span class="zeile-titel${e.grund === "erledigt" ? " erledigt" : ""}">${esc(x.titel || "(ohne Titel)")}</span>
+    <span class="zeile-sub"><span>${e.grund === "erledigt" ? "erledigt" : "archiviert"} ${esc(amText(e.am))}${e.wer ? " · " + esc(e.wer) : ""}</span>${e.art === "termin" ? "<span>Termin</span>" : ""}${x.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(x.rhythmus))}</span>` : ""}${x.anleitung ? `<span class="chip chip-bezug">Anleitung</span>` : ""}${e.zurueck ? "<span>wiederhergestellt</span>" : ""}</span></span>${ic("pfeil", "pfeil")}</button></li>`;
+}
+function archivDetail(aid) {
+  const e = archivListe().find((y) => y.id === aid);
+  if (!e) return;
+  const x = e.eintrag || {}, istA = e.art !== "termin";
+  const aktiv = (istA ? S.daten.aufgaben : S.daten.termine).some((y) => y.id === e.ref);
+  const z = (l, w) => (w ? `<div class="feld"><span class="lbl">${l}</span><span class="wert">${w}</span></div>` : "");
+  const tag = istA ? x.faellig : x.datum;
+  const dlg = blattOeffnen(blattHtml(e.grund === "erledigt" ? "Erledigt" : "Archiviert", `
+    <div class="feldgruppe">
+      ${z("Was", esc(x.titel || ""))}
+      ${z(e.grund === "erledigt" ? "Erledigt" : "Archiviert", esc(amText(e.am)) + (e.wer ? " · " + esc(e.wer) : ""))}
+      ${z(istA ? "Fällig war" : "Datum", tag ? `${wochentag(tag)} ${datumDe(tag)}${x.zeit ? ", " + esc(x.zeit) : ""}` : "")}
+      ${z("Wiederholung", x.rhythmus ? esc(rhythmusText(x.rhythmus)) : "")}
+      ${z("Person", esc(x.person || ""))}
+      ${z("Bereich", esc(x.bereich || ""))}
+      ${z("Ort", esc(x.ort || ""))}
+      ${z("Angelegt", x.angelegt ? esc(amText(x.angelegt)) + (x.von ? " · " + esc(x.von) : "") : "")}
+      ${e.zurueck ? z("Wiederhergestellt", esc(amText(e.zurueck.am)) + (e.zurueck.wer ? " · " + esc(e.zurueck.wer) : "")) : ""}
+    </div>
+    ${x.anleitung ? `<div class="gruppen-titel">Anleitung</div><div class="feldgruppe"><p class="ar-text">${esc(x.anleitung)}</p></div>` : ""}
+    ${x.notiz ? `<div class="gruppen-titel">Notiz</div><div class="feldgruppe"><p class="ar-text">${esc(x.notiz)}</p></div>` : ""}
+    ${x.bezug ? bezugHtml(x.bezug) : ""}
+    ${(x.kommentare || []).length ? `<div class="gruppen-titel">Kommentare</div><div class="feldgruppe kommentare">${x.kommentare.map((c) => `<div class="kommentar"><span class="k-kopf">${esc(c.von || "?")} · ${esc(amText(c.am))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}</div>` : ""}
+    ${aktiv ? `<p class="hinweis">${istA ? "Diese Aufgabe" : "Dieser Termin"} ist noch aktiv${x.rhythmus ? " (Wiederholung läuft weiter)" : ""}. Wiederherstellen ist daher nicht nötig.</p>` : ""}`,
+    `<button type="button" class="knopf" id="ar-zurueck">Zurück</button>
+     <button type="button" class="knopf" id="ar-neu">Erneut anlegen</button>
+     <button type="button" class="knopf primaer" id="ar-wieder" ${aktiv ? "disabled" : ""}>Wieder&shy;herstellen</button>`, "ardform"));
+  bezugBinden(dlg, x.bezug);
+  $("#ardform", dlg).addEventListener("submit", (ev) => ev.preventDefault());
+  $("#ar-zurueck", dlg).addEventListener("click", archivBlatt);
+  $("#ar-wieder", dlg).addEventListener("click", async () => { await archivZurueck(aid, false); dlg.close(); });
+  $("#ar-neu", dlg).addEventListener("click", () => {
+    const h = heute(), v = JSON.parse(JSON.stringify(x));
+    for (const k of ["id", "angelegt", "von", "erledigt", "kommentare", "quelle", "abfuhr", "zuruf"]) delete v[k];
+    if (istA) v.faellig = v.faellig && v.faellig >= h ? v.faellig : v.rhythmus ? h : "";
+    else if (!v.datum || v.datum < h) { v.ende = ""; v.datum = h; }
+    eintragBlatt(null, istA, v);
+    status("Vorlage aus dem Archiv – bitte Datum prüfen und sichern");
+  });
+}
+// Wiederherstellen: Eintrag zurück in die Liste. Der Archiveintrag bleibt (mit Vermerk) – außer bei „Rückgängig“ direkt nach dem Archivieren.
+async function archivZurueck(aid, entfernen) {
+  try {
+    let ok = false;
+    await speichern((d) => {
+      const i = (d.archiv || []).findIndex((y) => y.id === aid), e = d.archiv?.[i];
+      if (!e) return;
+      const l = e.art === "termin" ? d.termine : d.aufgaben;
+      if (l.some((y) => y.id === e.ref)) return;
+      const neu = JSON.parse(JSON.stringify(e.eintrag));
+      if (e.art !== "termin") neu.erledigt = null;
+      l.push(neu); ok = true;
+      if (entfernen) d.archiv.splice(i, 1); else e.zurueck = { am: new Date().toISOString(), wer: wer() || "" };
+    });
+    status(ok ? "Wiederhergestellt" : "Ist bereits aktiv", !ok); render();
+  } catch (err) { fehler(err); }
 }
 
 /* ---------- Export und Import ---------- */
@@ -980,6 +1094,9 @@ function binde(main) {
   $$("[data-tag]", main).forEach((b) => b.addEventListener("click", () => { A.tag = b.dataset.tag; if (A.tag.slice(0, 7) !== A.monat) A.monat = A.tag.slice(0, 7); render(); }));
   $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin))));
   $$("[data-aufgabe]", main).forEach((b) => b.addEventListener("click", () => aufgabeBlatt(S.daten.aufgaben.find((a) => a.id === b.dataset.aufgabe))));
+  $$("[data-archiv]", main).forEach((b) => b.addEventListener("click", () => archivDetail(b.dataset.archiv)));
+  $("#a-archiv", main)?.addEventListener("click", archivBlatt);
+  $("#m-archiv", main)?.addEventListener("click", archivBlatt);
   $$("[data-erledigt]", main).forEach((b) => b.addEventListener("click", async () => {
     b.classList.add("an"); b.disabled = true;
     try { await erledigen(b.dataset.erledigt); render(); } catch (e) { fehler(e); b.classList.remove("an"); b.disabled = false; }
@@ -1032,11 +1149,11 @@ function excelBlatt() {
   const liste = S.excel?.liste || [];
   const zeile = (c, i) => {
     const art = c.art === "aufgabe" ? "Aufgabe" : "Termin";
-    const was = c.typ === "neu" ? "neu" : c.typ === "fehlt" ? "in Excel gelöscht" : c.felder.map((f) => `${FELD_NAME[f.f] || f.f}: ${f.alt || "–"} → ${f.neu || "–"}`).join(" · ");
+    const was = c.typ === "neu" ? "neu" : c.typ === "fehlt" ? "in Excel gelöscht → wird archiviert" : c.felder.map((f) => `${FELD_NAME[f.f] || f.f}: ${f.alt || "–"} → ${f.neu || "–"}`).join(" · ");
     return `<label class="eintrag xl-zeile"><input type="checkbox" data-xl="${i}" ${c.an ? "checked" : ""}><span class="e-text">${esc(c.titel || "(ohne Titel)")}<span class="e-sub">${art} · ${esc(was)}</span></span></label>`;
   };
   const dlg = blattOeffnen(blattHtml("Änderungen aus Excel", `
-    <p class="hinweis">Jemand hat in „Aufgaben aktuell.xlsx“ gearbeitet. Angehakte Änderungen werden übernommen. In Excel gelöschte Zeilen sind bewusst nicht angehakt.</p>
+    <p class="hinweis">Jemand hat in „Aufgaben aktuell.xlsx“ gearbeitet. Angehakte Änderungen werden übernommen. In Excel gelöschte Zeilen sind bewusst nicht angehakt; angehakt werden sie archiviert, nicht gelöscht.</p>
     <div class="gruppe">${liste.map(zeile).join("")}</div>
     <button type="button" class="knopf" id="xl-verwerfen" style="margin-top:12px">Excel-Änderungen verwerfen (Excel wird neu geschrieben)</button>`,
     `<button type="button" class="knopf" data-zu>Später</button><button type="submit" class="knopf primaer">Übernehmen</button>`, "xl-form"));

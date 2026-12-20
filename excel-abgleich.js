@@ -4,12 +4,12 @@
    2. Vor jedem Überschreiben und beim Öffnen liest die App die Excel. Weicht der Inhalt vom Fingerabdruck ab,
       hat jemand in Excel gearbeitet: Die Datei wird NICHT überschrieben, die Änderungen erscheinen als Vorschlag.
    3. Übernommen wird erst nach Bestätigung. Zeilen ohne ID = neue Einträge. In Excel gelöschte Zeilen werden nur
-      gelöscht, wenn man das ausdrücklich ankreuzt (sonst bleiben sie und stehen beim nächsten Export wieder drin).
+      archiviert (C131: nie gelöscht), wenn man das ausdrücklich ankreuzt (sonst bleiben sie und stehen beim nächsten Export wieder drin).
    Abspaltbar: braucht nur xlsxLesen, xlsxErzeugen, exportBlaetter, speichern, OD. */
 const EXCEL_DATEI = () => `${CFG.export}/Aufgaben aktuell.xlsx`;
-const A_FELDER = ["titel", "faellig", "person", "bereich", "notiz", "erledigt", "zeit", "zeitEnde", "ort", "einheit", "intervall"];
-const T_FELDER = ["titel", "datum", "zeit", "zeitEnde", "ende", "ort", "person", "bereich", "notiz"];
-const FELD_NAME = { titel: "Titel", faellig: "Fällig", person: "Person", bereich: "Bereich", notiz: "Notiz", erledigt: "Erledigt am", zeit: "Von", zeitEnde: "Bis", ort: "Ort", einheit: "Wiederholung", intervall: "Intervall", datum: "Datum", ende: "Ende" };
+const A_FELDER = ["titel", "faellig", "person", "bereich", "notiz", "erledigt", "zeit", "zeitEnde", "ort", "einheit", "intervall", "anleitung"];
+const T_FELDER = ["titel", "datum", "zeit", "zeitEnde", "ende", "ort", "person", "bereich", "notiz", "anleitung"];
+const FELD_NAME = { titel: "Titel", faellig: "Fällig", person: "Person", bereich: "Bereich", notiz: "Notiz", erledigt: "Erledigt am", zeit: "Von", zeitEnde: "Bis", ort: "Ort", einheit: "Wiederholung", intervall: "Intervall", datum: "Datum", ende: "Ende", anleitung: "Anleitung" };
 
 // Uhrzeit aus Excel: „9:00“, „09:00“ oder Bruchteil eines Tages (0,375)
 function uhrAusZelle(w) {
@@ -21,18 +21,18 @@ const txt = (w) => (w == null ? "" : String(w).trim());
 // Zeilen beider Blätter → vergleichbare Einträge (gleiche Form wie aus den App-Daten)
 function excelAufgabe(z) {
   return { id: txt(z.ID), titel: txt(z.Titel), faellig: datumAusZelle(z["Fällig"]), person: txt(z.Person), bereich: txt(z.Bereich), notiz: txt(z.Notiz),
-    erledigt: datumAusZelle(z["Erledigt am"]), zeit: uhrAusZelle(z.Von), zeitEnde: uhrAusZelle(z.Bis), ort: txt(z.Ort), einheit: txt(z.Einheit), intervall: z.Einheit ? String(+z.Intervall || 1) : "" };
+    erledigt: datumAusZelle(z["Erledigt am"]), zeit: uhrAusZelle(z.Von), zeitEnde: uhrAusZelle(z.Bis), ort: txt(z.Ort), einheit: txt(z.Einheit), intervall: z.Einheit ? String(+z.Intervall || 1) : "", anleitung: txt(z.Anleitung) };
 }
 function excelTermin(z) {
   return { id: txt(z.ID), titel: txt(z.Titel), datum: datumAusZelle(z.Datum), zeit: uhrAusZelle(z.Von), zeitEnde: uhrAusZelle(z.Bis), ende: datumAusZelle(z.Ende),
-    ort: txt(z.Ort), person: txt(z.Person), bereich: txt(z.Bereich), notiz: txt(z.Notiz) };
+    ort: txt(z.Ort), person: txt(z.Person), bereich: txt(z.Bereich), notiz: txt(z.Notiz), anleitung: txt(z.Anleitung) };
 }
 function appAufgabe(a) {
   return { id: a.id, titel: txt(a.titel), faellig: a.faellig || "", person: txt(a.person), bereich: txt(a.bereich), notiz: txt(a.notiz), erledigt: a.erledigt ? String(a.erledigt).slice(0, 10) : "",
-    zeit: a.zeit || "", zeitEnde: a.zeitEnde || "", ort: txt(a.ort), einheit: a.rhythmus?.einheit || "", intervall: a.rhythmus ? String(a.rhythmus.intervall || 1) : "" };
+    zeit: a.zeit || "", zeitEnde: a.zeitEnde || "", ort: txt(a.ort), einheit: a.rhythmus?.einheit || "", intervall: a.rhythmus ? String(a.rhythmus.intervall || 1) : "", anleitung: txt(a.anleitung) };
 }
 function appTermin(t) {
-  return { id: t.id, titel: txt(t.titel), datum: t.datum || "", zeit: t.zeit || "", zeitEnde: t.zeitEnde || "", ende: t.ende || "", ort: txt(t.ort), person: txt(t.person), bereich: txt(t.bereich), notiz: txt(t.notiz) };
+  return { id: t.id, titel: txt(t.titel), datum: t.datum || "", zeit: t.zeit || "", zeitEnde: t.zeitEnde || "", ende: t.ende || "", ort: txt(t.ort), person: txt(t.person), bereich: txt(t.bereich), notiz: txt(t.notiz), anleitung: txt(t.anleitung) };
 }
 // Fingerabdruck (unabhängig davon, wie Excel Zahlen, Daten und Texte speichert)
 function fingerabdruck(aufg, term) {
@@ -71,15 +71,19 @@ function excelDiff(d, x) {
 function excelAnwenden(d, liste) {
   for (const c of liste.filter((x) => x.an)) {
     const sammlung = c.art === "aufgabe" ? d.aufgaben : d.termine;
-    if (c.typ === "fehlt") { const i = sammlung.findIndex((e) => e.id === c.id); if (i >= 0) sammlung.splice(i, 1); continue; }
+    if (c.typ === "fehlt") {   // C131: nicht löschen, sondern archivieren
+      const i = sammlung.findIndex((e) => e.id === c.id);
+      if (i >= 0) { (d.archiv = d.archiv || []).push({ id: uid(), ref: c.id, art: c.art, grund: "archiviert", am: new Date().toISOString(), wer: "Excel", eintrag: JSON.parse(JSON.stringify(sammlung[i])) }); sammlung.splice(i, 1); }
+      continue;
+    }
     const e = c.neu;
     if (c.art === "aufgabe") {
-      const werte = { titel: e.titel, faellig: e.faellig, person: e.person, bereich: e.bereich, notiz: e.notiz, erledigt: e.erledigt || null, zeit: e.zeit, zeitEnde: e.zeitEnde, ort: e.ort,
+      const werte = { titel: e.titel, faellig: e.faellig, person: e.person, bereich: e.bereich, notiz: e.notiz, erledigt: e.erledigt || null, zeit: e.zeit, zeitEnde: e.zeitEnde, ort: e.ort, anleitung: e.anleitung,
         rhythmus: e.einheit ? { einheit: e.einheit, intervall: +e.intervall || 1 } : null };
       if (c.typ === "neu") sammlung.push({ id: uid(), angelegt: new Date().toISOString(), von: "Excel", ...werte });
       else Object.assign(sammlung.find((a) => a.id === c.id), werte);
     } else {
-      const werte = { titel: e.titel, datum: e.datum, zeit: e.zeit, zeitEnde: e.zeitEnde, ende: e.ende, ort: e.ort, person: e.person, bereich: e.bereich, notiz: e.notiz };
+      const werte = { titel: e.titel, datum: e.datum, zeit: e.zeit, zeitEnde: e.zeitEnde, ende: e.ende, ort: e.ort, person: e.person, bereich: e.bereich, notiz: e.notiz, anleitung: e.anleitung };
       if (c.typ === "neu") sammlung.push({ id: uid(), angelegt: new Date().toISOString(), von: "Excel", rhythmus: null, ...werte });
       else Object.assign(sammlung.find((t) => t.id === c.id), werte);
     }

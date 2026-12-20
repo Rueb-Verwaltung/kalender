@@ -264,7 +264,7 @@ function aufgabenAusZeilen(zeilen) {
     return zeilen.map((z) => ({
       id: z.ID || uid(), titel: String(z.Titel), faellig: datumAusZelle(z["Fällig"]), person: z.Person || "", bereich: z.Bereich || "",
       rhythmus: z.Einheit ? { einheit: z.Einheit, intervall: +z.Intervall || 1 } : null, notiz: z.Notiz || "",
-      erledigt: datumAusZelle(z["Erledigt am"]) || null,
+      erledigt: datumAusZelle(z["Erledigt am"]) || null, ...(z.Anleitung ? { anleitung: String(z.Anleitung) } : {}),
       ...(z.Von ? { zeit: String(z.Von).slice(0, 5), zeitEnde: z.Bis ? String(z.Bis).slice(0, 5) : "" } : {}), ...(z.Ort ? { ort: String(z.Ort) } : {}),
     }));
   }
@@ -392,14 +392,25 @@ function exportBlaetter(d) {
   const sp = (titel, breite, typ = "text") => ({ titel, breite, typ });
   const offen = d.aufgaben.filter((a) => !a.erledigt).sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999"));
   const fertig = d.aufgaben.filter((a) => a.erledigt);
-  const aufgabeZeile = (a) => [a.titel, a.faellig, a.person, a.bereich, rhythmusText(a.rhythmus), a.rhythmus?.einheit || "", a.rhythmus ? a.rhythmus.intervall || 1 : "", a.notiz, a.erledigt || "", a.id, a.zeit || "", a.zeitEnde || "", a.ort || "", erinnernText(a)];
-  const aufgabeSpalten = [sp("Titel", 50), sp("Fällig", 12, "datum"), sp("Person", 12), sp("Bereich", 18), sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Erledigt am", 12, "datum"), sp("ID", 16), sp("Von", 8), sp("Bis", 8), sp("Ort", 24), sp("Erinnerung", 14)];
+  const aufgabeZeile = (a) => [a.titel, a.faellig, a.person, a.bereich, rhythmusText(a.rhythmus), a.rhythmus?.einheit || "", a.rhythmus ? a.rhythmus.intervall || 1 : "", a.notiz, a.erledigt || "", a.id, a.zeit || "", a.zeitEnde || "", a.ort || "", erinnernText(a), a.anleitung || ""];
+  const aufgabeSpalten = [sp("Titel", 50), sp("Fällig", 12, "datum"), sp("Person", 12), sp("Bereich", 18), sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Erledigt am", 12, "datum"), sp("ID", 16), sp("Von", 8), sp("Bis", 8), sp("Ort", 24), sp("Erinnerung", 14), sp("Anleitung", 60)];
+  // C131: Archiv – nur lesen; Wiederherstellen geht in der App
+  const unterlage = (b) => (b ? `${b.art === "mail" ? "Mail" : "Datei"}: ${b.name || b.titel || ""}${b.ordner ? " (" + b.ordner + ")" : ""}` : "");
+  const archiv = [...(d.archiv || [])].sort((a, b) => String(b.am).localeCompare(String(a.am))).map((e) => {
+    const x = e.eintrag || {}, istA = e.art !== "termin";
+    return [istA ? "Aufgabe" : "Termin", e.grund === "erledigt" ? "Erledigt" : "Archiviert", String(e.am || "").slice(0, 10), String(e.am || "").slice(11, 16), e.wer || "", x.titel || "",
+      (istA ? x.faellig : x.datum) || "", x.person || "", x.bereich || "", rhythmusText(x.rhythmus), x.rhythmus?.einheit || "", x.rhythmus ? x.rhythmus.intervall || 1 : "",
+      x.notiz || "", x.anleitung || "", x.ort || "", unterlage(x.bezug), e.zurueck ? String(e.zurueck.am).slice(0, 10) : "", e.ref || "", e.id];
+  });
   return [
     { name: "Aufgaben", spalten: aufgabeSpalten, zeilen: [...offen, ...fertig].map(aufgabeZeile) },
-    { name: "Termine", spalten: [sp("Titel", 40), sp("Datum", 12, "datum"), sp("Von", 8), sp("Bis", 8), sp("Ende", 12, "datum"), sp("Wiederholung", 16), sp("Ort", 24), sp("Person", 12), sp("Bereich", 18), sp("Notiz", 40), sp("ID", 16), sp("Erinnerung", 14)],
-      zeilen: [...d.termine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => [t.titel, t.datum, t.zeit || "", t.zeitEnde || "", t.ende || "", rhythmusText(t.rhythmus), t.ort, t.person, t.bereich, t.notiz, t.id, erinnernText(t)]) },
+    { name: "Termine", spalten: [sp("Titel", 40), sp("Datum", 12, "datum"), sp("Von", 8), sp("Bis", 8), sp("Ende", 12, "datum"), sp("Wiederholung", 16), sp("Ort", 24), sp("Person", 12), sp("Bereich", 18), sp("Notiz", 40), sp("ID", 16), sp("Erinnerung", 14), sp("Anleitung", 60)],
+      zeilen: [...d.termine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => [t.titel, t.datum, t.zeit || "", t.zeitEnde || "", t.ende || "", rhythmusText(t.rhythmus), t.ort, t.person, t.bereich, t.notiz, t.id, erinnernText(t), t.anleitung || ""]) },
     { name: "Erledigt (Verlauf)", spalten: [sp("Titel", 50), sp("War fällig", 12, "datum"), sp("Erledigt am", 12, "datum"), sp("Von", 16)],
       zeilen: [...(d.verlauf || [])].reverse().map((v) => [v.titel, v.faellig, v.am, v.wer || ""]) },
+    { name: "Archiv", spalten: [sp("Art", 9), sp("Grund", 11), sp("Am", 12, "datum"), sp("Uhrzeit", 8), sp("Wer", 10), sp("Titel", 50), sp("Fällig/Datum", 12, "datum"), sp("Person", 12), sp("Bereich", 18),
+      sp("Wiederholung", 16), sp("Einheit", 9), sp("Intervall", 9, "zahl"), sp("Notiz", 40), sp("Anleitung", 60), sp("Ort", 24), sp("Unterlage", 40), sp("Wiederhergestellt", 12, "datum"), sp("ID", 16), sp("Archiv-ID", 16)],
+      zeilen: archiv },
   ];
 }
 const XLSX_TYP = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ICS_TYP = "text/calendar";
