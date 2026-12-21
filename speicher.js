@@ -107,6 +107,7 @@ async function graph(url, { method = "GET", body, headers = {} } = {}) {
 const OD = {
   async element(pfad) { return graph(`${pfadUrl(pfad)}?$select=id,name,folder,file,eTag`); },
   async ordnerSicher(pfad) {
+    pfad = op(pfad);   // neue Ordner im gemeinsamen Hauptordner anlegen (C139)
     const da = await this.element(pfad);
     if (da) { if (!da.folder) throw new Error(`„${pfad}“ ist kein Ordner.`); return da.id; }
     const teile = pfad.split("/").filter(Boolean), name = teile.pop();
