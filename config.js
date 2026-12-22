@@ -8,6 +8,8 @@ window.KAL_CONFIG = {
   datei: "Kalender App/kalender-daten.json",   // alle Termine und Aufgaben
   export: "Kalender App/Export",               // Kalender (.ics) und Aufgaben (.xlsx), immer aktuell
   archiv: "Kalender App/Export/Archiv",         // eine Sicherung pro Monat
+  anhaenge: "Kalender App/Anhänge",             // Dateien und E-Mails (.eml), die an Aufgaben hängen (auch aus dem Büro)
+  erledigt: "Kalender App/Erledigte Aufgaben",  // Vorschlag für die Ablage; gewählt wird unter Mehr (C157)
   cockpit: "Rüb Cockpit/kalender.json",         // Übergabe an die Tagesansicht der Startseite
   wiedervorlage: "Wiedervorlage",                // Ordner „JJJJ-MM-TT Titel“ erscheinen als Wiedervorlage (nur lesen)
   meldungen: "Rüb Cockpit/Meldungen",

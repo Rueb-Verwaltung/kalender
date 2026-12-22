@@ -38,3 +38,13 @@ Unter **Mehr → Jahresdaten** zeigt die App, bis wann Abfallkalender und Schulf
 - **Schulferien:** lädt die App monatlich selbst; „Jetzt neu laden“ erzwingt den Abruf, „Quelle öffnen“ führt zum Kultusministerium.
 
 Das funktioniert auch ohne KI. Zusätzlich holt eine jährliche geplante Aufgabe Ende November die neuen Daten.
+
+## Erledigte Aufgaben im OneDrive ablegen (ab 2.8, C157)
+
+Abgehakte Aufgaben legt die App lesbar im OneDrive ab: `<gewählter Ordner>/<Jahr>/JJJJ-MM-TT Titel/` mit `Aufgabenblatt.pdf` und allen Unterlagen im Original; ohne Unterlagen nur `JJJJ-MM-TT Titel.pdf`. Den Ort wählt man unter **Mehr → Erledigte Aufgaben ablegen** (vorher passiert nichts) oder abweichend je Aufgabe unter „Ablage nach dem Abhaken“ (dann ohne Jahresordner).
+
+- **Zeitpunkt:** rund 10 Sekunden nach dem Abhaken, damit „Rückgängig“ greift. Ohne Netz oder bei geschlossener App beim nächsten Öffnen.
+- **Unterlagen:** Eigene Kopien aus `Kalender App/Anhänge` werden verschoben. Was schon anderswo abgelegt ist, bleibt dort und wird kopiert. Bei Wiederholungen wird immer kopiert.
+- **Nicht abgelegt:** Müll-Erinnerungen aus dem Abfallkalender, Termine und nur „Archiviertes“. E-Mails, die nur als Outlook-Link an der Aufgabe hängen, stehen als Link im PDF.
+- **Verschobener Ordner:** wird über die OneDrive-Kennung gefunden. Ist er gelöscht, meldet die App das und legt nichts neu an.
+- **Dateien:** `ablage.js` (Ablauf und neue Felder), `pdf.js` (PDF ohne Bibliothek), `ordnerbaum.js` (Baum wie im Büro). Test: `tests/aufgaben-ablage-c157-test.js` im Repo der Startseite.

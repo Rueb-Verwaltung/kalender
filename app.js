@@ -2,7 +2,7 @@
    Daten: eine JSON-Datei im OneDrive. Export: .ics und .xlsx, aktuell nach jeder Änderung, Archiv monatlich. */
 "use strict";
 
-const VERSION = "2.7";
+const VERSION = "2.8";
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ICON = {
@@ -12,6 +12,7 @@ const ICON = {
   links: "M15 6l-6 6 6 6",
   wieder: "M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4",
   plus: "M12 5v14M5 12h14",
+  ordner: "M3.5 6h6.5l2 2.5h8.5v11h-17z",
 };
 const ic = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const BEREICHE = [["kalender", "Kalender"], ["aufgaben", "Aufgaben"], ["mehr", "Mehr"]];
@@ -296,22 +297,27 @@ function bereicheBlatt() {
   });
 }
 // Bezug einer Aufgabe: die Unterlage, aus der sie stammt (Scan im Büro oder E-Mail)
-function bezugHtml(b) {
+function bezugHtml(b, i = 0, weg = false) {
   const was = b.art === "mail" ? "E-Mail" : "Datei";
   return `<div class="bezug"><span class="bezug-text"><span class="lbl">Unterlage · ${was}</span>${esc(b.name || b.titel || was)}${b.ordner ? `<span class="leise">in ${esc(b.ordner)}</span>` : ""}</span>
-    <button type="button" class="knopf-klein" id="e-bezug">${b.id ? "Öffnen" : "In Outlook öffnen"}</button></div>`;
+    <button type="button" class="knopf-klein"${i ? "" : ' id="e-bezug"'} data-bezug="${i}">${b.id ? "Öffnen" : "In Outlook öffnen"}</button>${weg ? `<button type="button" class="bezug-weg" data-bezug-weg="${i}" aria-label="${esc(b.name || was)} von der Aufgabe lösen">✕</button>` : ""}</div>`;
 }
-function bezugBinden(dlg, b) {
-  $("#e-bezug", dlg)?.addEventListener("click", async () => {
-    const fenster = window.open("", "_blank");
-    try {
-      // Abgelegte Datei (auch die E-Mail als .eml) geht vor dem Outlook-Link: der ändert sich beim Archivieren
-      let url = b.id ? "" : b.url || "";
-      if (b.id) url = (await graph(`${GRAPH}/items/${encodeURIComponent(b.id)}?$select=webUrl`))?.webUrl || "";
-      if (!url) throw new Error("Die Unterlage wurde nicht gefunden – evtl. verschoben oder gelöscht.");
-      if (fenster) fenster.location = url; else location.href = url;
-    } catch (e) { fenster?.close(); fehler(e); }
-  });
+async function onedriveOeffnen(holen) {
+  const fenster = window.open("", "_blank");
+  try {
+    const url = await holen();
+    if (!url) throw new Error("Die Unterlage wurde nicht gefunden – evtl. verschoben oder gelöscht.");
+    if (fenster) fenster.location = url; else location.href = url;
+  } catch (e) { fenster?.close(); fehler(e); }
+}
+const webAdresse = async (id) => (await graph(`${GRAPH}/items/${encodeURIComponent(id)}?$select=webUrl`))?.webUrl || "";
+function bezugBinden(el, liste) {
+  // Abgelegte Datei (auch die E-Mail als .eml) geht vor dem Outlook-Link: der ändert sich beim Archivieren
+  $$("[data-bezug]", el).forEach((k) => k.addEventListener("click", () => {
+    const b = liste[+k.dataset.bezug];
+    if (b.id && window.RB_MEDIEN?.istMedium({ name: b.name || "" })) return RB_MEDIEN.zeigen([{ id: b.id, name: b.name }]);   // Fotos, Videos, Ton in der App (C118)
+    onedriveOeffnen(async () => (b.id ? webAdresse(b.id) : b.url || ""));
+  }));
 }
 function aufgabeZeile(a, opt) {
   const ohneArt = !!(opt && opt.ohneArt);   // im Reiter „Aufgaben“ ist alles eine Aufgabe
@@ -319,7 +325,7 @@ function aufgabeZeile(a, opt) {
   return `<li class="a-zeile markiert" ${farbStil(a)}><button type="button" class="haken" data-erledigt="${esc(a.id)}" aria-label="„${esc(a.titel)}“ erledigt"></button>
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
-    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${a.bezug ? `<span class="chip chip-bezug">${a.bezug.art === "mail" ? "Mail" : "Datei"}</span>` : ""}${a.anleitung ? `<span class="chip chip-bezug">Anleitung</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
+    <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${((u) => (u.length ? `<span class="chip chip-bezug">${u.length > 1 ? `${u.length} Unterlagen` : u[0].art === "mail" ? "Mail" : "Datei"}</span>` : ""))(unterlagen(a))}${a.anleitung ? `<span class="chip chip-bezug">Anleitung</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
@@ -435,6 +441,7 @@ function viewMehr() {
   </div>
   <div class="gruppe"><h2>Archiv</h2>
     <button class="eintrag" id="m-archiv"><span class="e-text">Archiv (${archivListe().length})<span class="e-sub">Abgehakte und archivierte Aufgaben und Termine – mit Wer und Wann, Anleitung und Wiederholung. Wiederherstellen oder erneut anlegen.</span></span>${ic("pfeil", "pfeil")}</button>
+    ${ABLAGE.mehrHtml()}
   </div>
   <div class="gruppe"><h2>Bereiche</h2>
     <button class="eintrag" id="m-bereiche"><span class="e-text">Bereiche und Farben<span class="e-sub">${definierteBereiche(d).length ? definierteBereiche(d).map((b) => `<i class="t-punkt" style="--pf:${esc(b.farbe)}"></i>${esc(b.name)}`).join(" ") : "Noch keine festen Bereiche – z. B. je Immobilie, Eltern, Privat, Finanzen"}</span></span>${ic("pfeil", "pfeil")}</button>
@@ -596,15 +603,42 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       <div class="feld block"><label for="e-anleitung">Was ist wo und wie zu tun?</label><textarea id="e-anleitung" rows="5" placeholder="z. B. 1. Unterlagen aus Ordner … holen&#10;2. Formular … ausfüllen&#10;3. Ablage unter …">${esc(x.anleitung || "")}</textarea></div>
     </details>${bereichListe()}
     ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
-    ${x.bezug ? bezugHtml(x.bezug) : ""}
+    <div id="e-unterlagen"></div>
+    <button type="button" class="knopf anlage-neu" id="e-anlage">Datei oder E-Mail anhängen</button><input type="file" id="e-anlage-datei" multiple hidden>
+    <details class="feldgruppe mehr-angaben" id="e-ablage-feld" ${x.ablageOrdner?.id ? "open" : ""}><summary>Ablage nach dem Abhaken</summary>
+      ${feld("e-ablage", "Eigener Ordner (leer = wie unter Mehr)", x.ablageOrdner?.id ? x.ablageOrdner.ordner : "", `placeholder="${esc(ABLAGE.einstellung()?.id ? ABLAGE.einstellung().ordner : "noch kein Ordner gewählt")}"`)}
+    </details>
     ${!neu ? kommentarHtml(x) : ""}
     ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
     `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf" id="e-loeschen">Archivieren</button>`}
      ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
      <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
-  bezugBinden(dlg, x.bezug);
   if (!neu) kommentarBinden(dlg, x, istAufgabe);
+  // Unterlagen (C157): beliebig viele; neue Dateien werden erst beim Sichern hochgeladen, ✕ löst nur die Verbindung
+  let anlagen = unterlagen(x), neueDateien = [];
+  const unterlagenZeigen = () => {
+    const el = $("#e-unterlagen", dlg);
+    el.innerHTML = anlagen.map((b, i) => bezugHtml(b, i, true)).join("") + neueDateien.map((f, i) => `<div class="bezug"><span class="bezug-text"><span class="lbl">Wird beim Sichern angehängt</span>${esc(f.name)}</span><button type="button" class="bezug-weg" data-neu-weg="${i}" aria-label="${esc(f.name)} entfernen">✕</button></div>`).join("");
+    bezugBinden(el, anlagen);
+    $$("[data-bezug-weg]", el).forEach((k) => k.addEventListener("click", () => { anlagen = anlagen.filter((_, i) => i !== +k.dataset.bezugWeg); unterlagenZeigen(); }));
+    $$("[data-neu-weg]", el).forEach((k) => k.addEventListener("click", () => { neueDateien = neueDateien.filter((_, i) => i !== +k.dataset.neuWeg); unterlagenZeigen(); }));
+  };
+  unterlagenZeigen();
+  $("#e-anlage", dlg).addEventListener("click", () => $("#e-anlage-datei", dlg).click());
+  $("#e-anlage-datei", dlg).addEventListener("change", (e) => { neueDateien.push(...e.target.files); e.target.value = ""; unterlagenZeigen(); });
+  $("#e-ablage-feld", dlg).addEventListener("toggle", (e) => { const f = $("#e-ablage", dlg); if (e.target.open && !f._baum) BAUM.anhaengen(f, f.closest(".feld")); });
+  let ablageOrdner = x.ablageOrdner?.id ? x.ablageOrdner : null;
+  // Vor dem Speichern: abweichenden Ordner prüfen, Dateien hochladen; false = abgebrochen
+  const vorbereiten = async () => {
+    const o = $("#e-ablage", dlg).value.trim();
+    if (!o) ablageOrdner = null;
+    else if (pfadSauber(o) !== ablageOrdner?.ordner) { const w = await ABLAGE.ordnerWaehlen(o); if (!w) return false; ablageOrdner = w; }
+    if (neueDateien.length) status(`${neueDateien.length} Datei${neueDateien.length === 1 ? " wird" : "en werden"} hochgeladen …`);
+    while (neueDateien.length) { anlagen.push(await ABLAGE.hochladen(neueDateien[0])); neueDateien.shift(); }
+    return true;
+  };
+  const sperren = (an) => $$(".blatt-leiste button", dlg).forEach((k) => { k.disabled = an; });
   const haken = $("#e-haken", dlg);
   let hakenGesetzt = !neu || !!vorlage;
   const anpassen = () => {
@@ -659,17 +693,21 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
   const ablegen = (d, w) => {
     const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
-    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.bezug ? { bezug: alt.bezug } : !alt && vorlage?.bezug ? { bezug: vorlage.bezug } : {}) };
+    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.kommentare ? { kommentare: alt.kommentare } : {}) };
+    // „bezug“ bleibt die erste Unterlage (ältere Versionen, Excel), weitere stehen in „anlagen“
+    const dazu = { bezug: anlagen[0], anlagen: anlagen.slice(1), ablageOrdner };
+    const unterlagenIn = (y) => { for (const [k, v] of Object.entries(dazu)) { if (v && (!Array.isArray(v) || v.length)) y[k] = v; else delete y[k]; } return y; };
     const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, anleitung: w.anleitung, rhythmus: w.rhythmus, erinnern: w.erinnern };
     if (alt && istAufgabe === w.mitHaken) {
       Object.assign(alt, gemeinsam, w.mitHaken ? { faellig: w.datum } : { datum: w.datum, ende: w.ende });
+      unterlagenIn(alt);
       return;
     }
     if (alt) {
       if (istAufgabe) d.aufgaben = d.aufgaben.filter((y) => y.id !== x.id); else d.termine = d.termine.filter((y) => y.id !== x.id);
     }
-    if (w.mitHaken) d.aufgaben.push({ ...basis, ...gemeinsam, faellig: w.datum, erledigt: null });
-    else d.termine.push({ ...basis, ...gemeinsam, datum: w.datum, ende: w.ende });
+    if (w.mitHaken) d.aufgaben.push(unterlagenIn({ ...basis, ...gemeinsam, faellig: w.datum, erledigt: null }));
+    else d.termine.push(unterlagenIn({ ...basis, ...gemeinsam, datum: w.datum, ende: w.ende }));
   };
   $("#e-loeschen", dlg)?.addEventListener("click", async () => {
     if (!(await frage("Archivieren?", `„${x.titel}“${x.rhythmus ? " mit allen Wiederholungen" : ""} verschwindet aus der Liste und bleibt im Archiv – mit Anleitung, Wiederholung und allen Angaben. Unter Mehr → Archiv lässt es sich wiederherstellen oder erneut anlegen.`, { ja: "Archivieren" }))) return;
@@ -687,17 +725,21 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   $("#e-status", dlg)?.addEventListener("click", async () => {
     const w = werte(), f = pruefen(w);
     if (f) { status(f, true); return; }
+    sperren(true);
     try {
+      if (!(await vorbereiten())) return;
       if (x.erledigt) { await speichern((d) => { ablegen(d, w); const y = d.aufgaben.find((z) => z.id === x.id); if (y) y.erledigt = null; }); status("Wieder offen"); }
       else { await speichern((d) => ablegen(d, w)); if (w.mitHaken) await erledigen(x.id); }
       dlg.close(); render();
-    } catch (e) { fehler(e); }
+    } catch (e) { fehler(e); } finally { sperren(false); }
   });
   $("#eform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const w = werte(), f = pruefen(w);
     if (f) { status(f, true); return; }
+    sperren(true);
     try {
+      if (!(await vorbereiten())) return;
       await speichern((d) => ablegen(d, w));
       dlg.close();
       if (neu || w.person !== x.person) {
@@ -708,7 +750,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       if (w.datum && aktuellerBereich() === "kalender") { A.tag = w.datum; A.monat = w.datum.slice(0, 7); }
       status(w.mitHaken ? "Gesichert · bleibt, bis abgehakt" : "Gesichert");
       render();
-    } catch (err) { fehler(err); }
+    } catch (err) { fehler(err); } finally { sperren(false); }
   });
 }
 function kommentarHtml(x) {
@@ -761,6 +803,7 @@ async function erledigen(id) {
   if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`);
   status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
     alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt, aid) });
+  ABLAGE.bald(11e3);   // C157: nach der Frist für „Rückgängig“ im OneDrive ablegen
 }
 // Abhaken zurücknehmen: alter Stand der Aufgabe, letzter Verlaufseintrag entfällt
 async function rueckgaengig(id, alt, aid) {
@@ -824,13 +867,15 @@ function archivDetail(aid) {
     </div>
     ${x.anleitung ? `<div class="gruppen-titel">Anleitung</div><div class="feldgruppe"><p class="ar-text">${esc(x.anleitung)}</p></div>` : ""}
     ${x.notiz ? `<div class="gruppen-titel">Notiz</div><div class="feldgruppe"><p class="ar-text">${esc(x.notiz)}</p></div>` : ""}
-    ${x.bezug ? bezugHtml(x.bezug) : ""}
+    ${unterlagen(x).map((b, i) => bezugHtml(b, i)).join("")}
+    ${ABLAGE.detailHtml(e)}
     ${(x.kommentare || []).length ? `<div class="gruppen-titel">Kommentare</div><div class="feldgruppe kommentare">${x.kommentare.map((c) => `<div class="kommentar"><span class="k-kopf">${esc(c.von || "?")} · ${esc(amText(c.am))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}</div>` : ""}
     ${aktiv ? `<p class="hinweis">${istA ? "Diese Aufgabe" : "Dieser Termin"} ist noch aktiv${x.rhythmus ? " (Wiederholung läuft weiter)" : ""}. Wiederherstellen ist daher nicht nötig.</p>` : ""}`,
     `<button type="button" class="knopf" id="ar-zurueck">Zurück</button>
      <button type="button" class="knopf" id="ar-neu">Erneut anlegen</button>
      <button type="button" class="knopf primaer" id="ar-wieder" ${aktiv ? "disabled" : ""}>Wieder&shy;herstellen</button>`, "ardform"));
-  bezugBinden(dlg, x.bezug);
+  bezugBinden(dlg, unterlagen(x));
+  $("#ar-ablage", dlg)?.addEventListener("click", () => onedriveOeffnen(() => webAdresse(e.ablage.id)));
   $("#ardform", dlg).addEventListener("submit", (ev) => ev.preventDefault());
   $("#ar-zurueck", dlg).addEventListener("click", archivBlatt);
   $("#ar-wieder", dlg).addEventListener("click", async () => { await archivZurueck(aid, false); dlg.close(); });
@@ -981,6 +1026,7 @@ async function vorschlagErledigen(datei, uebernehmen) {
         const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel || e.sprache, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
         if (e.zuruf) basis.zuruf = true;
         if (e.bezug && typeof e.bezug === "object") basis.bezug = e.bezug;   // Unterlage: Datei in OneDrive oder E-Mail
+        if (Array.isArray(e.anlagen) && e.anlagen.length) basis.anlagen = e.anlagen;   // C157: weitere Unterlagen
         if (e.mitHaken === false && e.datum) d.termine.push({ ...basis, datum: e.datum, ende: "" });
         else d.aufgaben.push({ ...basis, faellig: e.datum || "", erledigt: null });
       }
@@ -1097,6 +1143,7 @@ function binde(main) {
   $$("[data-archiv]", main).forEach((b) => b.addEventListener("click", () => archivDetail(b.dataset.archiv)));
   $("#a-archiv", main)?.addEventListener("click", archivBlatt);
   $("#m-archiv", main)?.addEventListener("click", archivBlatt);
+  $("#m-ablage", main)?.addEventListener("click", () => ABLAGE.einstellBlatt());
   $$("[data-erledigt]", main).forEach((b) => b.addEventListener("click", async () => {
     b.classList.add("an"); b.disabled = true;
     try { await erledigen(b.dataset.erledigt); render(); } catch (e) { fehler(e); b.classList.remove("an"); b.disabled = false; }
@@ -1196,7 +1243,7 @@ function zeigeLogin(text) {
   $("#btn-login").addEventListener("click", () => AUTH.anmelden());
 }
 async function neuLaden() {
-  try { await laden(); render(); await sofortAnwenden(); }
+  try { await laden(); render(); await sofortAnwenden(); ABLAGE.bald(); }
   catch (e) { if (e instanceof NichtAngemeldet) zeigeLogin(); else fehler(e); }
 }
 async function start() {
@@ -1209,7 +1256,7 @@ async function start() {
     if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
     else render();
     if (!wer()) ichWaehlen();
-    sofortAnwenden();
+    sofortAnwenden().finally(() => ABLAGE.bald(3000));
     auftragAusfuehren();
     ferienLaden();
     setTimeout(() => abfallImOrdner().catch((e) => console.warn("Abfallkalender", e)), 1500);

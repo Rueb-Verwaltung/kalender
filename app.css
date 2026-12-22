@@ -619,3 +619,30 @@ a.zeile { color: inherit; text-decoration: none; }
 
 /* C131: Archiv – Anleitung und Notiz mit Zeilenumbrüchen */
 .ar-text { white-space: pre-wrap; margin: 10px 16px; font-size: 15px; line-height: 1.45; }
+
+/* Ordnerbaum wie im Büro (C146) und Unterlagen je Aufgabe (C157) */
+.ordner-wahl { padding: 0 14px 10px; }
+.ordner-wahl .ob-auf { min-height: 44px; }
+.ob { border: 1px solid var(--linie, rgba(127,127,127,.3)); border-radius: 12px; overflow: hidden; }
+.ob-auf + .ob { margin-top: 8px; }
+.ob-info { margin: 0; padding: 10px 12px; font-size: 14px; color: var(--text-2); border-bottom: 1px solid var(--linie, rgba(127,127,127,.3)); overflow-wrap: anywhere; }
+.ob-baum { max-height: min(46vh, 420px); overflow-y: auto; position: relative; }
+.ob-baum ul { list-style: none; margin: 0; padding: 0; }
+.ob-baum .leise { margin: 0; padding: 12px; color: var(--text-2); font-size: 14px; }
+.ob-baum .ob-leer { padding: 6px 12px 10px calc(52px + var(--e, 0) * 16px); }
+.ob-zeile { display: flex; align-items: stretch; padding-left: calc(var(--e, 0) * 16px); }
+.ob-zeile button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; }
+.ob-pfeil { flex: none; width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
+.ob-pfeil svg { width: 16px; height: 16px; fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pfeil[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ob-name { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px 6px 0; display: flex; align-items: center; gap: 8px; text-align: left; line-height: 1.3; }
+.ob-name span { min-width: 0; overflow-wrap: anywhere; }
+.ob-name svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-2); stroke-width: 1.75; stroke-linejoin: round; }
+.ob-zeile.gewaehlt { background: color-mix(in srgb, var(--akzent) 16%, transparent); }
+.ob-zeile.gewaehlt .ob-name { font-weight: 600; }
+.ob-zeile.gewaehlt .ob-name::after { content: "✓"; margin-left: auto; }
+.ob-zeile button:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+.bezug + .bezug { margin-top: 6px; }
+.bezug-weg { flex: none; width: 44px; min-height: 44px; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.bezug-weg:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+.anlage-neu { width: 100%; margin: 8px 0 0; min-height: 44px; }
