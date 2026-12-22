@@ -303,6 +303,8 @@ function bezugHtml(b) {
 }
 function bezugBinden(dlg, b) {
   $("#e-bezug", dlg)?.addEventListener("click", async () => {
+    // Fotos, Videos und Ton bleiben in der App (C118)
+    if (b.id && window.RB_MEDIEN?.istMedium({ name: b.name || "" })) return RB_MEDIEN.zeigen([{ id: b.id, name: b.name }]);
     const fenster = window.open("", "_blank");
     try {
       // Abgelegte Datei (auch die E-Mail als .eml) geht vor dem Outlook-Link: der ändert sich beim Archivieren
