@@ -25,6 +25,7 @@ const EINHEITEN = [["", "Keine"], ["tag", "Täglich"], ["werktag", "Jeden Werkta
 const einheitWahl = (r) => !r ? "" : r.einheit === "monat" && (r.intervall === 3 || r.intervall === 6) ? "monat" + r.intervall : r.einheit;
 function rhythmusText(r) {
   if (!r) return "einmalig";
+  if (r.bis) return `${rhythmusText({ ...r, bis: "" })} bis ${datumDe(r.bis)}`;   // Serie mit Ende (C189)
   const n = r.intervall || 1;
   if (r.einheit === "monat" && n === 6) return "halbjährlich";
   if (r.einheit === "monat" && n === 3) return "vierteljährlich";
@@ -54,7 +55,8 @@ function vorkommen(t, von, bis) {
   const tag = +t.datum.slice(8, 10);
   let d = t.datum, i = 0;
   while (d <= bis && i++ < 5000) {
-    if (plusTage(d, dauer) >= von) aus.push(d);
+    if (t.rhythmus?.bis && d > t.rhythmus.bis) break;   // Ende der Serie und ausgefallene Tage (C189)
+    if (plusTage(d, dauer) >= von && !t.rhythmus?.ohne?.includes(d)) aus.push(d);
     if (!t.rhythmus) break;
     d = naechstes(d, t.rhythmus, tag);
   }
@@ -182,7 +184,8 @@ function bereichFarbe(bereich) {
 const PERSON_FARBE = { "Peter": "#4a7cff", "Jana": "#7ccf3c", "Peter & Jana": "#4a7cff,#7ccf3c", "Kinder": "#e5b84b", "Familie": "#a78bfa" };
 const GEBURTSTAG_FARBE = "#ec5fb0";
 // Nur echte Geburtstage (Termine) – Aufgaben mit dem Wort „Geburtstag“ (Geschenk, Blumen …) behalten die Personenfarbe (C126)
-const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "") && !(x && ("faellig" in x || "erledigt" in x || x.art === "aufgabe"));
+// Feier, Essen, Geschenk: kein Geburtstag, gehört in den Kalender der Person (C189)
+const istGeburtstag = (x) => /geburtstag/i.test(x?.titel || "") && !/geburtstags?-?\s?(feier|party|essen|kaffee|brunch|geschenk)/i.test(x.titel) && !(x && ("faellig" in x || "erledigt" in x || x.art === "aufgabe"));
 /* Geburtstage erinnern (C100): Standard 7 Tage vorher, am Vortag und am Tag selbst, jeweils 9 Uhr.
    Änderbar unter Mehr › Geburtstage; gespeichert als d.geburtstagErinnern = [Tage vorher, …] (optional, abwärtskompatibel). */
 const GEB_WAHL = [[14, "2 Wochen"], [7, "1 Woche"], [3, "3 Tage"], [1, "Vortag"], [0, "am Tag"]];
@@ -199,10 +202,15 @@ function gebAlarme(t, d) {
     return ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${text.replace(/[,;\\]/g, (z) => "\\" + z)}`, `TRIGGER:${trig}`, "END:VALARM"];
   });
 }
-function personFarbe(p) { return PERSON_FARBE[p] || "#9a9a9a"; }
+/* Je Kind ein eigener Kalender (C189): d.kinder = [{ name, farbe: 1–5 }], nur in den Daten, nie im Code */
+const KIND_FARBEN = [["#f08c4a", "Orange"], ["#2fb5a0", "Türkis"], ["#c08a5e", "Braun"], ["#a9ab45", "Oliv"], ["#7f9bb3", "Graublau"]];
+const kinder = (d = S.daten) => (Array.isArray(d?.kinder) ? d.kinder : []).filter((k) => k && k.name);
+const kindVon = (p, d) => (p ? kinder(d).find((k) => k.name === p) : null);
+const kindNr = (k) => (KIND_FARBEN[k.farbe - 1] ? +k.farbe : 1);
+function personFarbe(p) { const k = kindVon(p); return PERSON_FARBE[p] || (k ? KIND_FARBEN[kindNr(k) - 1][0] : "#9a9a9a"); }
 // Anzeige über CSS-Variablen (app.css), damit jede Farbe auch im hellen Modus genug Kontrast hat
 const PERSON_VAR = { "Peter": "var(--p-peter)", "Jana": "var(--p-jana)", "Peter & Jana": "var(--p-beide)", "Kinder": "var(--p-kinder)", "Familie": "var(--p-familie)" };
-function personFlaeche(p) { return PERSON_VAR[p] || "var(--p-ohne)"; }
+function personFlaeche(p) { const k = kindVon(p); return PERSON_VAR[p] || (k ? `var(--p-k${kindNr(k)})` : "var(--p-ohne)"); }
 // Farbe eines Eintrags: Geburtstage pink, sonst die Farbe der Person (Rot bleibt für Überfälliges)
 function eintragFarbe(x) { return istGeburtstag(x) ? GEBURTSTAG_FARBE : personFarbe(x?.person); }
 function eintragFlaeche(x) { return istGeburtstag(x) ? "var(--p-geb)" : personFlaeche(x?.person); }
@@ -290,15 +298,20 @@ const KALENDER = [
   { id: "abfall", name: "Abfall", farbe: "#8a8884", flaeche: "var(--p-ohne)" },
   { id: "allgemein", name: "Allgemein", farbe: "#9a9a9a", flaeche: "var(--p-ohne)" },
 ];
-function kalenderVon(x) {
+// Feste Kalender und je Kind einer (C189), hinter „Kinder“ einsortiert
+function alleKalender(d = S.daten) {
+  const i = KALENDER.findIndex((k) => k.id === "kinder") + 1;
+  return [...KALENDER.slice(0, i), ...kinder(d).map((k) => ({ id: "kind:" + k.name, name: k.name, farbe: KIND_FARBEN[kindNr(k) - 1][0], flaeche: `var(--p-k${kindNr(k)})` })), ...KALENDER.slice(i)];
+}
+function kalenderVon(x, d = S.daten) {
   if (istGeburtstag(x)) return "geburtstage";
   if (/^m(ü|ue)ll$|^abfall/i.test(x?.bereich || "")) return "abfall";
-  return { "Peter": "peter", "Jana": "jana", "Peter & Jana": "gemeinsam", "Kinder": "kinder", "Familie": "familie" }[x?.person] || "allgemein";
+  return { "Peter": "peter", "Jana": "jana", "Peter & Jana": "gemeinsam", "Kinder": "kinder", "Familie": "familie" }[x?.person] || (kindVon(x?.person, d) ? "kind:" + x.person : "allgemein");
 }
 // Nur Einträge eines Kalenders (ohne Kalender-Id: alle)
 function kalenderDaten(d, id) {
   if (!id) return d;
-  const p = (x) => kalenderVon(x) === id;
+  const p = (x) => kalenderVon(x, d) === id;
   return { ...d, termine: (d.termine || []).filter(p), aufgaben: (d.aufgaben || []).filter(p) };
 }
 function kalenderAnzahl(d, id) {
@@ -310,12 +323,15 @@ const kalenderDateiname = (k) => "Rueb " + k.name.replace(/&/g, "und").replace(/
 /* ---------- Export: .ics ---------- */
 function icsText(d, kalId) {
   const roh = d;
-  const kal = KALENDER.find((k) => k.id === kalId);
+  const kal = alleKalender(roh).find((k) => k.id === kalId);
   d = kalenderDaten(d, kalId);
   const e = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const falten = (z) => { const b = new TextEncoder(); let aus = "", zeile = ""; for (const ch of z) { if (b.encode(zeile + ch).length > 74) { aus += zeile + "\r\n "; zeile = ""; } zeile += ch; } return aus + zeile; };
   const tag = (iso) => iso.replace(/-/g, "");
   const rrule = (r) => (!r ? null : r.einheit === "werktag" ? "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" : `RRULE:FREQ=${{ tag: "DAILY", woche: "WEEKLY", monat: "MONTHLY", jahr: "YEARLY" }[r.einheit]};INTERVAL=${r.intervall || 1}`);
+  // Ende und ausgefallene Tage einer Serie (C189)
+  const regel = (x, start) => { const r = rrule(x.rhythmus); if (!r) return []; const uhr = x.zeit ? `T${x.zeit.replace(":", "")}00` : "";
+    return [r + (x.rhythmus.bis ? `;UNTIL=${x.zeit ? new Date(`${x.rhythmus.bis}T23:59:00`).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z" : tag(x.rhythmus.bis)}` : ""), ...(x.rhythmus.ohne || []).filter((o) => o >= start).map((o) => (uhr ? `EXDATE;TZID=Europe/Berlin:${tag(o)}${uhr}` : `EXDATE;VALUE=DATE:${tag(o)}`))]; };
   const stempel = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const z = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rueb Verwaltung//Kalender//DE", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${kal ? "Rüb – " + kal.name : "Rüb Kalender"}`, "X-WR-TIMEZONE:Europe/Berlin", ...(kal ? [`X-APPLE-CALENDAR-COLOR:${kal.farbe}`] : []),
     "BEGIN:VTIMEZONE", "TZID:Europe/Berlin",
@@ -328,7 +344,7 @@ function icsText(d, kalId) {
     if (t.zeit) {
       z.push(`DTSTART;TZID=Europe/Berlin:${tag(t.datum)}T${t.zeit.replace(":", "")}00`, `DTEND;TZID=Europe/Berlin:${tag(ende)}T${(t.zeitEnde || t.zeit).replace(":", "")}00`);
     } else z.push(`DTSTART;VALUE=DATE:${tag(t.datum)}`, `DTEND;VALUE=DATE:${tag(plusTage(ende, 1))}`);
-    if (rrule(t.rhythmus)) z.push(rrule(t.rhythmus));
+    z.push(...regel(t, t.datum));
     if (t.ort) z.push(`LOCATION:${e(t.ort)}`);
     const notiz = [t.notiz, t.person && `Person: ${t.person}`, t.bereich && `Bereich: ${t.bereich}`].filter(Boolean).join("\n");
     if (notiz) z.push(`DESCRIPTION:${e(notiz)}`);
@@ -433,7 +449,7 @@ async function exportSchreiben(archiv = false, erzwingen = false) {
   } else if (typeof excelGefunden === "function") excelGefunden();
   // Jeder Kalender auch einzeln (C92) – unabhängig von der App auf jedem Gerät importierbar
   await OD.ordnerSicher(`${CFG.export}/Einzelne Kalender`);
-  for (const kal of KALENDER) await OD.dateiSchreiben(`${CFG.export}/Einzelne Kalender/${kalenderDateiname(kal)}.ics`, icsText(d, kal.id), ICS_TYP);
+  for (const kal of alleKalender(d)) await OD.dateiSchreiben(`${CFG.export}/Einzelne Kalender/${kalenderDateiname(kal)}.ics`, icsText(d, kal.id), ICS_TYP);
   await cockpitSchreiben().catch((e) => console.warn("Cockpit", e));
   return { ics, xlsx };
 }
@@ -480,11 +496,11 @@ function cockpitDaten(d = S.daten) {
   const h = heute(), bis = plusTage(h, COCKPIT_TAGE), e = [];
   for (const a of d.aufgaben) {
     if (a.erledigt || !a.faellig || a.faellig > bis) continue;
-    e.push({ id: a.id, art: "aufgabe", titel: a.titel, datum: a.faellig, zeit: a.zeit || undefined, ort: a.ort || undefined, erinnerung: erinnerungIso(a.faellig, a.zeit, a.erinnern),
-      person: a.person || "", bereich: a.bereich || "", farbe: eintragFarbe(a), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
+    e.push({ id: a.id, art: "aufgabe", titel: kindVon(a.person, d) ? `${a.person}: ${a.titel}` : a.titel, datum: a.faellig, zeit: a.zeit || undefined, ort: a.ort || undefined, erinnerung: erinnerungIso(a.faellig, a.zeit, a.erinnern),
+      person: kindVon(a.person, d) ? "Kinder" : a.person || "", bereich: a.bereich || "", farbe: eintragFarbe(a), ueberfaellig: a.faellig < h, wiederkehrend: !!a.rhythmus });
   }
   for (const t of d.termine) for (const v of vorkommen(t, h, bis)) {
-    e.push({ id: t.id + "@" + v.start, art: "termin", titel: t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, erinnerung: erinnerungIso(v.start, t.zeit, t.erinnern), person: t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
+    e.push({ id: t.id + "@" + v.start, art: "termin", titel: kindVon(t.person, d) && !istGeburtstag(t) ? `${t.person}: ${t.titel}` : t.titel, datum: v.start, bis: v.ende !== v.start ? v.ende : undefined, zeit: t.zeit || undefined, ort: t.ort || undefined, erinnerung: erinnerungIso(v.start, t.zeit, t.erinnern), person: kindVon(t.person, d) ? "Kinder" : t.person || "", bereich: t.bereich || "", farbe: eintragFarbe(t), ueberfaellig: false });
   }
   for (const w of S.wv || []) if (w.datum <= bis) e.push({ id: w.id, art: "aufgabe", titel: "Wiedervorlage: " + w.titel, datum: w.datum, person: w.person, bereich: "Wiedervorlage", link: w.link, farbe: eintragFarbe(w), ueberfaellig: w.datum < h });
   for (const f of feiertageZwischen(h, bis)) e.push({ id: f.id, art: "termin", titel: f.titel, datum: f.datum, bereich: "Feiertag", farbe: "#8a8884", ueberfaellig: false });
@@ -572,6 +588,7 @@ function schnellLesen(text, h = heute()) {
   weg(/\sfür\s(peter und jana|jana und peter|uns beide|beide|uns)\s/i, () => { aus.person = "Peter & Jana"; });
   weg(/\sfür\s(die\s)?(ganze\s)?familie\s/i, () => { aus.person = "Familie"; });
   weg(/\sfür\s(die\s)?kinder\s/i, () => { aus.person = "Kinder"; });
+  for (const k of kinder()) weg(new RegExp("\\sfür\\s" + k.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s", "i"), () => { aus.person = k.name; });   // C189
   weg(/\sfür\s(peter|jana)\s/i, (m) => { aus.person = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); });
   // Wiederholung
   weg(/\s(jeden werktag|werktags|werktäglich)\s/i, () => { aus.rhythmus = { einheit: "werktag", intervall: 1 }; });

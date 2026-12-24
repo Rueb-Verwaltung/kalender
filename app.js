@@ -130,7 +130,7 @@ const etiketten = (art, bereich, person, titel, x) => `<span class="etiketten">$
 function legende(liste) {
   const da = new Set(liste.map((x) => istGeburtstag(x) ? "*geb" : x.person || ""));
   const l = [["Peter", "Peter", personFlaeche("Peter")], ["Jana", "Jana", personFlaeche("Jana")], ["Peter & Jana", "Peter & Jana", personFlaeche("Peter & Jana")],
-    ["Kinder", "Kinder", personFlaeche("Kinder")], ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", "var(--p-geb)"], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
+    ["Kinder", "Kinder", personFlaeche("Kinder")], ...kinder().map((k) => [k.name, esc(k.name), personFlaeche(k.name)]), ["Familie", "Familie", personFlaeche("Familie")], ["*geb", "Geburtstag", "var(--p-geb)"], ["", "Ohne Zuständigkeit", personFlaeche("")]].filter(([k]) => da.has(k));
   return l.length ? `<div class="legende">${l.map(([, t, f]) => `<span><i style="background:${f}"></i>${t}</span>`).join("")}</div>` : "";
 }
 const ansichtWahl = () => `<div class="segment k-ansicht" role="group" aria-label="Ansicht"><button type="button" data-ansicht="monat" aria-pressed="${A.ansicht !== "woche"}">Monat</button><button type="button" data-ansicht="woche" aria-pressed="${A.ansicht === "woche"}">Woche</button></div>`;
@@ -463,13 +463,16 @@ function viewMehr() {
   <div class="gruppe"><h2>Bereiche</h2>
     <button class="eintrag" id="m-bereiche"><span class="e-text">Bereiche und Farben<span class="e-sub">${definierteBereiche(d).length ? definierteBereiche(d).map((b) => `<i class="t-punkt" style="--pf:${esc(b.farbe)}"></i>${esc(b.name)}`).join(" ") : "Noch keine festen Bereiche – z. B. je Immobilie, Eltern, Privat, Finanzen"}</span></span>${ic("pfeil", "pfeil")}</button>
   </div>
+  <div class="gruppe"><h2>Kinder</h2>
+    <button class="eintrag" id="m-kinder"><span class="e-text">Kalender der Kinder<span class="e-sub">${kinder(d).length ? kinder(d).map((k) => `<i class="t-punkt" style="--pf:${personFlaeche(k.name)}"></i>${esc(k.name)}`).join(" ") : "Je Kind ein eigener Kalender mit Farbe"}</span></span>${ic("pfeil", "pfeil")}</button>
+  </div>
   <div class="gruppe"><h2>Geburtstage</h2>
     <div class="seg-feld"><span class="lbl">Erinnern (9 Uhr, im Export für iPhone/Outlook/Google und als Mitteilung)</span><div class="segment" id="m-geb">${GEB_WAHL.map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${gebErinnern(d).includes(w)}">${t}</button>`).join("")}</div></div>
   </div>
   <div class="gruppe"><h2>Export</h2>
     <div class="eintrag"><span class="e-text">Immer aktuell im OneDrive<span class="e-sub">${esc(CFG.export)}: „Kalender aktuell.ics“ und „Aufgaben aktuell.xlsx“, nach jeder Änderung neu${akt ? " · zuletzt " + esc(new Date(akt).toLocaleString("de-DE")) : ""}</span></span></div>
     <div class="eintrag"><span class="e-text">Monatliche Sicherung<span class="e-sub">${esc(CFG.archiv)} · ${d.export?.monat ? "zuletzt für " + esc(d.export.monat) : "noch keine"} (beim ersten Öffnen im Monat)</span></span></div>
-    <button class="eintrag" id="m-kalender"><span class="e-text">Einzelne Kalender exportieren<span class="e-sub">${KALENDER.map((k) => `<i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}`).join(" ")}<br>Je Kalender eine .ics-Datei – für iPhone, iPad, Android, Outlook, Google; auch ohne diese App. Immer aktuell auch im OneDrive unter „Einzelne Kalender“.</span></span>${ic("pfeil", "pfeil")}</button>
+    <button class="eintrag" id="m-kalender"><span class="e-text">Einzelne Kalender exportieren<span class="e-sub">${alleKalender(d).map((k) => `<i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}`).join(" ")}<br>Je Kalender eine .ics-Datei – für iPhone, iPad, Android, Outlook, Google; auch ohne diese App. Immer aktuell auch im OneDrive unter „Einzelne Kalender“.</span></span>${ic("pfeil", "pfeil")}</button>
     <button class="eintrag" id="m-export"><span class="e-text">Jetzt exportieren und herunterladen<span class="e-sub">.ics öffnet Outlook, Google und Apple Kalender · .xlsx öffnet Excel</span></span>${ic("pfeil", "pfeil")}</button>
   </div>
   <div class="gruppe"><h2>Jahresdaten</h2>
@@ -477,6 +480,9 @@ function viewMehr() {
       <span class="jd-knoepfe">${j.id === "ferien" ? `<button type="button" class="knopf klein" id="jd-ferien-laden">Jetzt neu laden</button>` : `<button type="button" class="knopf klein" id="jd-abfall-import">Datei einspielen</button>`}<a class="knopf klein" href="${esc(j.link)}" target="_blank" rel="noopener">Quelle öffnen</a></span></span></div>`).join("")}
   </div>
   <div class="gruppe"><h2>Import</h2>
+    <button class="eintrag" id="m-ics"><span class="e-text">Kalender übernehmen<span class="e-sub">Aus Google, iPhone oder Outlook: .ics oder .zip, je Person ein Kalender. Geburtstage auch aus Kontakten (.vcf). Vorher sehen Sie eine Vorschau.</span></span>${ic("pfeil", "pfeil")}</button>
+    <input type="file" id="m-ics-datei" accept=".ics,.zip,.vcf,text/calendar,text/vcard,text/x-vcard,application/zip,application/x-zip-compressed" multiple hidden>
+    ${((l) => (l ? `<button class="eintrag" id="m-ics-zurueck"><span class="e-text">Letzten Import zurücknehmen<span class="e-sub">${l.n} Termine vom ${esc(amText(l.am))}</span></span>${ic("pfeil", "pfeil")}</button>` : ""))(letzterImport(d))}
     <button class="eintrag" id="m-import"><span class="e-text">Aufgaben aus Excel importieren<span class="e-sub">Outlook-Export (Aufgabenbetreff, Fälligkeitsdatum, Kategorien) oder „Aufgaben aktuell.xlsx“ dieser App. Vorher sehen Sie eine Vorschau.</span></span>${ic("pfeil", "pfeil")}</button>
     <input type="file" id="m-datei" accept=".xlsx" hidden>
     <button class="eintrag" id="m-abfall"><span class="e-text">Abfallkalender importieren (.ics)<span class="e-sub">Je Abfuhrtag eine Aufgabe am Vorabend um 19 Uhr mit Erinnerung, für Peter & Jana. Wer abhakt, wird vermerkt.</span></span>${ic("pfeil", "pfeil")}</button>
@@ -550,9 +556,11 @@ function frage(titel, text, { ja = "Ja" } = {}) {
 }
 const feld = (id, label, wert, extra = "") => `<div class="feld block"><label for="${id}">${label}</label><input id="${id}" value="${esc(wert ?? "")}" autocomplete="off" ${extra}></div>`;
 const bereichListe = () => `<datalist id="bereiche">${alleBereiche().map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`;
-const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"], ["Kinder", "Kinder"], ["Familie", "Familie (alle)"]].map(([w, t]) => `<option value="${w}" ${wert === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+const personWahl = (id, wert) => `<div class="feld"><label for="${id}">Person</label><select id="${id}">${[["", "–"], ["Peter", "Peter"], ["Jana", "Jana"], ["Peter & Jana", "Peter & Jana"], ["Kinder", "Kinder"], ...kinder().map((k) => [k.name, k.name]), ["Familie", "Familie (alle)"]].map(([w, t]) => `<option value="${esc(w)}" ${wert === w ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
 const rhythmusFelder = (r) => `<div class="feld"><label for="r-einheit">Wiederholung</label><select id="r-einheit">${EINHEITEN.map(([w, t]) => `<option value="${w}" ${einheitWahl(r) === w ? "selected" : ""}>${t}</option>`).join("")}</select></div>
   <div class="feld" id="r-n-feld" ${r && !/^monat[36]$/.test(einheitWahl(r)) ? "" : "hidden"}><label for="r-n">Alle … (Intervall)</label><input id="r-n" type="number" min="1" max="99" inputmode="numeric" value="${r?.intervall || 1}"></div>`;
+// Ende und ausgefallene Tage einer übernommenen Serie bleiben beim Bearbeiten erhalten, solange der Takt gleich ist (C189)
+const rhythmusMitEnde = (neu, alt) => (neu && alt && neu.einheit === alt.einheit && neu.intervall === (alt.intervall || 1) ? { ...alt, ...neu } : neu);
 function rhythmusLesen(dlg) {
   const e = $("#r-einheit", dlg).value;
   if (/^monat[36]$/.test(e)) return { einheit: "monat", intervall: +e.slice(5) };
@@ -697,7 +705,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     const er = $("#e-erinnern", dlg).value;
     return { titel: $("#e-titel", dlg).value.trim(), datum: $("#e-datum", dlg).value, zeit, zeitEnde: zeit ? $("#e-bis", dlg).value : "",
       ende: haken.checked ? "" : $("#e-ende", dlg).value, ort: $("#e-ort", dlg).value.trim(), person: $("#e-person", dlg).value,
-      bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), anleitung: $("#e-anleitung", dlg).value.trim(), rhythmus: rhythmusLesen(dlg),
+      bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), anleitung: $("#e-anleitung", dlg).value.trim(), rhythmus: rhythmusMitEnde(rhythmusLesen(dlg), x.rhythmus),
       erinnern: zeit && er !== "" ? +er : null, mitHaken: haken.checked };
   };
   // Liefert [Text, Feld] zur ersten verletzten Pflichtangabe oder null
@@ -947,13 +955,13 @@ async function jetztExportieren(knopf) {
 // Einzelne Kalender (C92): Auswahl, dann Download je Kalender
 function kalenderWahl() {
   const d = S.daten;
-  const zeilen = KALENDER.map((k) => { const n = kalenderAnzahl(d, k.id);
-    return `<button type="button" class="eintrag" data-kal="${k.id}" ${n ? "" : "disabled"}><span class="e-text"><i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}<span class="e-sub">${n} Eintr${n === 1 ? "ag" : "äge"}</span></span>${ic("pfeil", "pfeil")}</button>`; }).join("");
+  const zeilen = alleKalender(d).map((k) => { const n = kalenderAnzahl(d, k.id);
+    return `<button type="button" class="eintrag" data-kal="${esc(k.id)}" ${n ? "" : "disabled"}><span class="e-text"><i class="t-punkt" style="--pf:${k.flaeche}"></i>${esc(k.name)}<span class="e-sub">${n} Eintr${n === 1 ? "ag" : "äge"}</span></span>${ic("pfeil", "pfeil")}</button>`; }).join("");
   const dlg = blattOeffnen(blattHtml("Kalender exportieren", `
     <p class="vorschau">Tippen Sie einen Kalender an: Die .ics-Datei wird heruntergeladen. Öffnen Sie sie auf dem Gerät, wird der Kalender dort mit seinem Namen angelegt (iPhone/iPad: Datei antippen → „Alle hinzufügen“; Android: mit Google Kalender öffnen; PC: in Outlook öffnen).</p>
     <div class="gruppe">${zeilen}<button type="button" class="eintrag" data-kal=""><span class="e-text">Alle zusammen<span class="e-sub">Ein Kalender „Rüb Kalender“ mit allem</span></span>${ic("pfeil", "pfeil")}</button></div>`, `<button type="button" class="knopf" data-zu>Schließen</button>`));
   dlg.querySelectorAll("[data-kal]").forEach((b) => b.addEventListener("click", () => {
-    const id = b.dataset.kal, kal = KALENDER.find((k) => k.id === id);
+    const id = b.dataset.kal, kal = alleKalender(S.daten).find((k) => k.id === id);
     herunterladen(icsText(S.daten, id || undefined), `${kal ? kalenderDateiname(kal) : "Rueb Kalender"}.ics`, ICS_TYP);
     status(`Exportiert: ${kal ? kal.name : "alle Kalender"}`);
   }));
@@ -1176,6 +1184,10 @@ function binde(main) {
   $("#m-excel", main)?.addEventListener("click", async () => {
     try { if (!S.excel) { status("Excel wird gelesen …"); await excelPruefen(); } S.excel ? excelBlatt() : status("Keine Änderungen in der Excel"); } catch (e) { fehler(e); }
   });
+  $("#m-ics", main)?.addEventListener("click", () => $("#m-ics-datei", main).click());
+  $("#m-ics-datei", main)?.addEventListener("change", (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) kalenderUebernehmen(l); });
+  $("#m-ics-zurueck", main)?.addEventListener("click", importZuruecknehmen);
+  $("#m-kinder", main)?.addEventListener("click", kinderBlatt);
   $("#m-bereiche", main)?.addEventListener("click", bereicheBlatt);
   $$("#m-geb button", main).forEach((b) => b.addEventListener("click", async () => {
     const w = +b.dataset.w, alt = gebErinnern(S.daten), neu = alt.includes(w) ? alt.filter((x) => x !== w) : alt.concat(w);

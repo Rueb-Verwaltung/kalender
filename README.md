@@ -18,6 +18,17 @@ Code-Änderungen dürfen Inhalte (Aufgaben, Termine, Listen, Status) nie veränd
 3. **Tagessicherung:** Vor dem ersten Speichern einer Sitzung wird der bisherige Stand nach `<Datenordner>/Sicherung/<Name>-JJJJ-MM-TT.json` kopiert (Real Cash: neben die Datendatei).
 4. **Test vor jedem Push:** `tests/datenerhalt-test.js` im Repo der Startseite (Kalender und Familie: Zusatzfelder bleiben, Sicherung entsteht, neuere Datei wird nicht überschrieben).
 
+## Kalender übernehmen (C189)
+
+**Mehr → Import → „Kalender übernehmen“** liest einmalig Kalender aus Google (.zip oder .ics), iCloud und Outlook (.ics) sowie Geburtstage aus Kontakten (.vcf). Alles läuft auf dem Gerät (`import-ics.js`); gespeichert wird erst nach der Vorschau.
+
+- **Zuordnung:** je Kalender eine Person, ein Kind, Familie, Geburtstage oder „Nicht übernehmen“. Geburtstage (Titel mit „Geburtstag“, ganztägig oder jährlich) kommen immer in den Kalender „Geburtstage“. Feiern und Essen bleiben bei der Person.
+- **Je Kind ein Kalender:** Mehr → „Kalender der Kinder“. Namen und Farben stehen nur in den Daten (`kinder: [{ name, farbe }]`). An die Startseite geht der Termin als „Name: Titel“ mit Person „Kinder“.
+- **Doppelte:** feste Id aus der UID, dazu Abgleich über Titel, Tag und Uhrzeit. Steht ein Termin bei Peter und bei Jana, wird er zu „Peter & Jana“.
+- **Wiederholungen:** neue Zusatzfelder `rhythmus.bis` (Ende) und `rhythmus.ohne` (ausgefallene Tage). Muster, die die App nicht kennt (z. B. jeder 2. Dienstag im Monat), werden zu Einzelterminen für zwei Jahre.
+- **Zurücknehmen:** „Letzten Import zurücknehmen“ entfernt nur, was dieser Import angelegt hat (`importiert`).
+- **Test:** `tests/kalender-import-c189-test.js` im Repo der Startseite.
+
 ## Speicherort im OneDrive
 
 Alle App-Ordner liegen unter „Rüb-Verwaltung App“ (Unterordner Startseite, Kalender, Familie, Real Cash, Büro, Büro/Steuer, KI-Gedächtnis). Der Code nennt weiter die alten Pfade (z. B. „Kalender App/…“); `/ordner.js` lenkt sie um, sobald der neue Ordner existiert. Jeder Ordner wird einzeln geprüft, angelegt oder verschoben wird nichts. Test: `tests/ordner-test.js` im Repo der Startseite.

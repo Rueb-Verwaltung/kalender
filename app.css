@@ -476,9 +476,9 @@ a.zeile { color: inherit; text-decoration: none; }
 .p-aufgabe.ueber { box-shadow: 0 0 0 1.5px var(--marke); }
 /* Kennzeichnung (siehe DESIGN.md): Farbe der Person am Abhaken-Kreis bzw. als Punkt vor der Uhrzeit.
    Keine Seitenstreifen. Eigene Töne für hell, damit jede Farbe mind. 3:1 erreicht. */
-:root { --p-peter: #4a7cff; --p-jana: #7ccf3c; --p-beide: linear-gradient(135deg, #4a7cff 50%, #7ccf3c 50%); --p-kinder: #e5b84b; --p-familie: #a78bfa; --p-geb: #ec5fb0; --p-ohne: #8a8884; --chip-text: #0b0b0b; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; } }
-:root[data-theme="light"] { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; }
+:root { --p-peter: #4a7cff; --p-jana: #7ccf3c; --p-beide: linear-gradient(135deg, #4a7cff 50%, #7ccf3c 50%); --p-kinder: #e5b84b; --p-familie: #a78bfa; --p-geb: #ec5fb0; --p-ohne: #8a8884; --chip-text: #0b0b0b; --p-k1: #f08c4a; --p-k2: #2fb5a0; --p-k3: #c08a5e; --p-k4: #a9ab45; --p-k5: #7f9bb3; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; --p-k1: #b85410; --p-k2: #0f7d6c; --p-k3: #8a5a30; --p-k4: #6d6f12; --p-k5: #4a6b86; } }
+:root[data-theme="light"] { --p-peter: #1f5fd6; --p-jana: #3f8a12; --p-beide: linear-gradient(135deg, #1f5fd6 50%, #3f8a12 50%); --p-kinder: #a36f00; --p-familie: #7a52d6; --p-geb: #c22f86; --p-ohne: #757575; --chip-text: #ffffff; --p-k1: #b85410; --p-k2: #0f7d6c; --p-k3: #8a5a30; --p-k4: #6d6f12; --p-k5: #4a6b86; }
 .t-punkt { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--pf, var(--p-ohne)); }
 .etiketten { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px;
@@ -671,3 +671,11 @@ a.zeile { color: inherit; text-decoration: none; }
 .uz-raster { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; font-variant-numeric: tabular-nums; }
 .uz-raster button { font-size: 16px; }
 .uz-raster button[aria-pressed="true"] { background: var(--akzent); color: var(--auf-akzent); border-color: transparent; font-weight: 600; }
+
+/* Kalender übernehmen (C189) */
+.k-kontakt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; }
+.k-kontakt input { width: 20px; height: 20px; flex: none; }
+.k-kontakt span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#kform .k-alle { margin: 0; padding: 10px 14px; }
+#kform .feld label .e-sub { display: block; }
+#kform .feld label { min-width: 0; overflow-wrap: anywhere; }
