@@ -1284,8 +1284,12 @@ async function start() {
     await AUTH.rueckkehr();
     if (!LS.get("token", null)) { zeigeLogin(); return; }
     OFFLINE.beobachten();
-    await laden();
-    if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
+    const abdruck = () => JSON.stringify([S.daten, S.vorschlaege || [], S.wv || [], !!S.offline]);
+    const sofort = location.hash !== "#sprechen" && ausSpeicher(), vorher = sofort && abdruck();
+    if (sofort) { render(); $("#stand").textContent = "Aktualisiere …"; }
+    await ladenStarten();
+    if (sofort && abdruck() === vorher) standAktuell();   // nichts Neues: Ansicht und Scrollstand bleiben
+    else if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
     else render();
     if (!wer()) ichWaehlen();
     sofortAnwenden().finally(() => ABLAGE.bald(3000));
@@ -1300,6 +1304,7 @@ async function start() {
     }).catch((e) => console.warn("Monatsexport", e));
   } catch (e) {
     if (e instanceof NichtAngemeldet) zeigeLogin();
+    else if (S.daten) { standAktuell(); fehler(e); }
     else zeigeLogin("Fehler: " + (e.message || e));
   }
 }
