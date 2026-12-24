@@ -1,0 +1,44 @@
+/* Kalender – Mindestbestand und Kontostand laut Plan aus Real Cash (C193).
+   Nur lesen: Real Cash rechnet und legt die Tageswerte in „Rüb Cockpit/realcash.json“ (Feld kontoTage) ab.
+   Der letzte Stand bleibt auf dem Gerät. Ohne Werte zeigt der Kalender nichts an; Fehler stören ihn nicht. */
+"use strict";
+
+const KONTO = {
+  async laden() {
+    try {
+      const j = await OD.jsonLesen(CFG.realcash), k = j?.daten?.kontoTage;
+      if (!k || !/^\d{4}-\d{2}-\d{2}$/.test(k.ab || "") || !Array.isArray(k.werte)) return false;
+      const alt = JSON.stringify(LS.get("kontoTage", null)), neu = { konto: String(k.konto || ""), ab: k.ab, werte: k.werte };
+      if (JSON.stringify(neu) === alt) return false;
+      LS.set("kontoTage", neu);
+      return true;
+    } catch (e) { console.warn("Kontostand", e); return false; }
+  },
+  // Im Hintergrund holen; neu zeichnen nur, wenn sich etwas geändert hat und niemand gerade tippt
+  bald() {
+    this.laden().then((neu) => {
+      if (neu && S.daten && aktuellerBereich() === "kalender" && !blattOffen() && document.activeElement?.id !== "f-suche") render();
+    });
+  },
+  am(tag) {
+    const k = LS.get("kontoTage", null);
+    if (!k || tag < k.ab) return null;
+    const w = k.werte[Math.round((zuDatum(tag) - zuDatum(k.ab)) / 864e5)];
+    return Array.isArray(w) && w.every(Number.isFinite) ? { konto: k.konto, mindestens: w[0], stand: w[1] } : null;
+  },
+  euro(n) { return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n).replace("-", "−"); },
+  // Monatsansicht: eine Karte zum gewählten Tag, Tipp öffnet Real Cash
+  karte(tag) {
+    const k = this.am(tag);
+    if (!k) return "";
+    return `<a class="karte k-konto num" href="../realcash/#kalender">
+    <span><span class="k-konto-text">Mindestens nötig</span><b>${this.euro(k.mindestens)}</b></span>
+    <span><span class="k-konto-text">Kontostand laut Plan</span><b class="${k.stand < k.mindestens ? "k-konto-unter" : ""}">${this.euro(k.stand)}</b></span>
+  </a>`;
+  },
+  // Wochenansicht: eine Zeile je Tag
+  zeile(tag) {
+    const k = this.am(tag);
+    return k ? `<p class="k-konto-zeile num">Mindestens ${this.euro(k.mindestens)} · laut Plan <span class="${k.stand < k.mindestens ? "k-konto-unter" : ""}">${this.euro(k.stand)}</span></p>` : "";
+  },
+};
