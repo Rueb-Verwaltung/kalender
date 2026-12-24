@@ -218,7 +218,7 @@ function kalenderAnsicht() {
   const tagSortiert = [...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
   const tagTermine = tagSortiert.filter((x) => ["termin", "fest", "ferien"].includes(x.art)), tagAufgaben = tagSortiert.filter((x) => x.art === "aufgabe" || x.art === "wv");
   return `<div class="karte kal">
-    <h2 class="kal-titel">${MONATE[m - 1]} ${j}</h2>
+    <div class="kal-oben"><h2 class="kal-titel">${MONATE[m - 1]} ${j}</h2>${KONTO.kopf(A.tag, A.monat)}</div>
     <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
     <div class="kal-gitter" id="k-gitter">${zellen}</div>
     <div class="kal-kopf kal-unten">
