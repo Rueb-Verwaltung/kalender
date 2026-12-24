@@ -528,10 +528,17 @@ function gebPush(d = S.daten, jetzt = new Date()) {
 }
 async function erinnerungenPlanen(c) {
   if (!window.RB_PUSH?.konfiguriert()) return;
-  await RB_PUSH.planen(await AUTH.token(), pushPlan(c));
+  const plan = pushPlan(c), text = JSON.stringify(plan);
+  if (text === planZuletzt.text && Date.now() - planZuletzt.zeit < 10 * 60e3) return;   // eben erst gemeldet
+  await RB_PUSH.planen(await AUTH.token(), plan);
+  planZuletzt = { text, zeit: Date.now() };
 }
+let planZuletzt = { text: "", zeit: 0 }, planTimer = null;
 let exportTimer = null;
 function exportBald() {
+  // Erinnerungen zuerst und sofort, nicht erst nach allen Dateien: Das Handy wird nach dem Sichern oft gleich weggelegt
+  clearTimeout(planTimer);
+  planTimer = setTimeout(() => erinnerungenPlanen(cockpitDaten()).catch((e) => console.warn("Push-Plan", e)), 200);
   clearTimeout(exportTimer);
   exportTimer = setTimeout(() => exportSchreiben(false).then(() => LS.set("exportAktuell", new Date().toISOString())).catch((e) => console.warn("Export", e)), 4000);
 }
