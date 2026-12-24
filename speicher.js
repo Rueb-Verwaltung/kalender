@@ -169,6 +169,20 @@ const zuNeu = (d) => Number(d?.version || 1) > DATENFORMAT;
 const leer = () => ({ version: 1, termine: [], aufgaben: [], verlauf: [], export: null });
 const S = { daten: null, etag: null, geladenUm: 0 };
 
+// Schneller Start (C196): letzten Stand dieses Geräts sofort zeigen, OneDrive lädt dahinter.
+// S.vorab = laufendes erstes Laden. Bis es fertig ist, wird nichts geschrieben: speichern() wartet darauf.
+function ausSpeicher() {
+  const c = OFFLINE.offen()?.lokal || LS.get("cache", null)?.daten;
+  if (!c) return false;
+  S.daten = { ...leer(), ...c }; S.nurLesen = zuNeu(S.daten); S.geladenUm = Date.now();
+  return true;
+}
+function ladenStarten() { const p = laden(); S.vorab = p; p.catch(() => {}); return p; }
+async function frischAbwarten() {
+  if (S.vorab) await S.vorab.catch(() => ladenStarten());
+  else if (S.offline && !S.etag && !OFFLINE.offen()) await laden();   // ohne Netz gestartet: nie den alten Stand über den neueren schreiben
+}
+
 async function laden() {
   let j;
   try {
@@ -181,6 +195,7 @@ async function laden() {
     S.daten = { ...leer(), ...c };
     S.nurLesen = zuNeu(S.daten);
     S.offline = true;
+    S.vorab = null;
     S.geladenUm = Date.now();
     return;
   }
@@ -190,13 +205,16 @@ async function laden() {
   S.text = j?.text || null;
   S.nurLesen = zuNeu(S.daten);
   S.geladenUm = Date.now();
+  S.vorab = null;
   LS.set("cache", { daten: S.daten, zeit: Date.now() });
   if (OFFLINE.offen() && !OFFLINE.laeuft) {
     await OFFLINE.nachholen();
     if (OFFLINE.offen()) S.daten = { ...leer(), ...OFFLINE.offen().lokal };
   }
-  try { S.vorschlaege = await vorschlaegeLesen(); } catch (e) { console.warn("Eingang", e); S.vorschlaege = S.vorschlaege || []; }
-  try { S.wv = await wiedervorlagenLesen(); } catch (e) { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }
+  await Promise.all([
+    vorschlaegeLesen().then((v) => { S.vorschlaege = v; }).catch((e) => { console.warn("Eingang", e); S.vorschlaege = S.vorschlaege || []; }),
+    wiedervorlagenLesen().then((v) => { S.wv = v; }).catch((e) => { console.warn("Wiedervorlage", e); S.wv = S.wv || []; }),
+  ]);
 }
 
 // Offline-Eingaben (siehe nachholen.js): ohne Netz auf dem Gerät merken, beim nächsten Online-Gang nachtragen
@@ -246,6 +264,7 @@ function offlineSpeichern(mutator) {
 // Ändern und speichern; hat das andere Gerät inzwischen gespeichert, neu laden und die Änderung erneut anwenden.
 // Ohne Netz: Änderung auf dem Gerät merken und später nachtragen (nachholen.js).
 async function speichern(mutator) {
+  await frischAbwarten();
   if (OFFLINE.offen()) {
     await OFFLINE.nachholen();                         // erst ältere Offline-Eingaben nachtragen
     if (OFFLINE.offen()) return offlineSpeichern(mutator);
