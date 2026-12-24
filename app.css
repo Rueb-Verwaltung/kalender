@@ -680,7 +680,7 @@ a.zeile { color: inherit; text-decoration: none; }
 #kform .feld label .e-sub { display: block; }
 #kform .feld label { min-width: 0; overflow-wrap: anywhere; }
 
-/* Mindestbestand und Kontostand aus Real Cash (C192) */
+/* Mindestbestand und Kontostand aus Real Cash (C193) */
 .k-konto { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; color: inherit; text-decoration: none; }
 .k-konto > span { display: flex; flex-direction: column; gap: 2px; }
 .k-konto-text { font-size: 13px; color: var(--text-2); }

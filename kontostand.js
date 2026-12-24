@@ -1,4 +1,4 @@
-/* Kalender – Mindestbestand und Kontostand laut Plan aus Real Cash (C192).
+/* Kalender – Mindestbestand und Kontostand laut Plan aus Real Cash (C193).
    Nur lesen: Real Cash rechnet und legt die Tageswerte in „Rüb Cockpit/realcash.json“ (Feld kontoTage) ab.
    Der letzte Stand bleibt auf dem Gerät. Ohne Werte zeigt der Kalender nichts an; Fehler stören ihn nicht. */
 "use strict";
