@@ -505,9 +505,11 @@ async function cockpitSchreiben() {
 }
 /* Beginn mitgeben: Ist die Erinnerungszeit beim Anlegen schon vorbei, erinnert der Push-Dienst sofort */
 function beginnIso(e) { const d = new Date(`${e.datum}T${e.zeit}:00`); return isNaN(d) ? undefined : d.toISOString(); }
+/* Kennung der Erinnerung für die Schalter des Empfängers (C174, Liste in /push.js) */
+const erinnerungArt = (e) => "erinnerung." + (e.art === "aufgabe" ? (e.bereich === "Müll" ? "muell" : "aufgabe") : istGeburtstag(e) ? "geburtstag" : "termin");
 /* Erinnerungen für den Push-Dienst (C79): an die Person des Eintrags, sonst an beide */
 function pushPlan(c = cockpitDaten()) {
-  const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung, beginn: beginnIso(e),
+  const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung, beginn: beginnIso(e), art: erinnerungArt(e),
     titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
     an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" }));
   return plan.concat(gebPush());
@@ -521,7 +523,7 @@ function gebPush(d = S.daten, jetzt = new Date()) {
       const zeit = new Date(`${plusTage(v.start, -n)}T${String(GEB_UHR).padStart(2, "0")}:00:00`);
       if (zeit <= jetzt) continue;
       aus.push({ id: `geb:${t.id}@${v.start}:${n}`, zeit: zeit.toISOString().slice(0, 19) + "Z", titel: n === 0 ? `Heute: ${t.titel}` : n === 1 ? `Morgen: ${t.titel}` : `In ${n} Tagen: ${t.titel}`,
-        text: "Geburtstag", an: ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" });
+        text: "Geburtstag", art: "erinnerung.geburtstag", an: ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" });
     }
   }
   return aus;

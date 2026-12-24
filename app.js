@@ -36,13 +36,14 @@ function beteiligte(x) {
   return [...new Set([x.von, ...p].filter((n) => ICH.includes(n) && n !== wer()))];
 }
 // Meldung als eigene Datei; der Flow „Rüb Mitteilungen“ schickt sie aufs Handy und löscht sie danach
-async function melden(an, text) {
+// art = Kennung für die Schalter des Empfängers (C174, Liste in /push.js). Ergebnis „stumm“: Empfänger hat diese Art abgeschaltet
+async function melden(an, text, art) {
   if (!an.length) return;
   // Kanal 2 (C79): gezielt an die Person; klappt das, braucht es keine Datei für Power Automate
   if (window.RB_PUSH?.konfiguriert()) {
     try {
-      const r = await RB_PUSH.senden(await AUTH.token(), { an, titel: text, text: `von ${wer() || "?"}`, link: "https://rueb-verwaltung.github.io/kalender/" });
-      if (r && r.ok > 0) return;
+      const r = await RB_PUSH.senden(await AUTH.token(), { an, art, titel: text, text: `von ${wer() || "?"}`, link: "https://rueb-verwaltung.github.io/kalender/" });
+      if (RB_PUSH.erledigt(r, an)) return RB_PUSH.stumm(r, an) ? "stumm" : undefined;
     } catch (e) { console.warn("Push", e); }
   }
   if (!CFG.meldungen) return;
@@ -443,7 +444,8 @@ function zurufOeffnen() {
     try {
       await speichern((d) => { d.aufgaben.push({ id: uid(), angelegt: new Date().toISOString(), von: wer(), titel, faellig: datum, zeit: "", zeitEnde: "", ort: "", person: an, bereich: "", notiz: "", rhythmus: null, erinnern: null, zuruf: true }); });
       dlg.close(); status(`Zuruf an ${an} gesendet`); render();
-      melden([an], `Zuruf von ${wer()}: ${titel}${datum ? ` (bis ${datumDe(datum)})` : ""}`);
+      melden([an], `Zuruf von ${wer()}: ${titel}${datum ? ` (bis ${datumDe(datum)})` : ""}`, "meldung.zuruf")
+        .then((r) => { if (r === "stumm") status(`Zuruf gespeichert. ${an} hat Zuruf-Mitteilungen auf dem Handy abgeschaltet.`); });
     } catch (err) { fehler(err); }
   });
 }
@@ -763,7 +765,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       if (neu || w.person !== x.person) {
         const an = beteiligte({ von: neu ? wer() : x.von, person: w.person });
         const wann = w.datum ? ` · ${wochentag(w.datum)} ${datumDe(w.datum)}${w.zeit ? " " + w.zeit : ""}` : "";
-        melden(an, `${w.mitHaken ? "Neue Aufgabe" : "Neuer Termin"} von ${wer() || "?"}: ${w.titel}${wann}`);
+        melden(an, `${w.mitHaken ? "Neue Aufgabe" : "Neuer Termin"} von ${wer() || "?"}: ${w.titel}${wann}`, w.mitHaken ? "meldung.aufgabe" : "meldung.termin");
       }
       if (w.datum && aktuellerBereich() === "kalender") { A.tag = w.datum; A.monat = w.datum.slice(0, 7); }
       status(w.mitHaken ? "Gesichert · bleibt, bis abgehakt" : "Gesichert");
@@ -791,7 +793,7 @@ function kommentarBinden(dlg, x, istAufgabe) {
       x.kommentare = [...(x.kommentare || []), c];
       $(".kommentare", dlg).outerHTML = kommentarHtml(x).replace(/^[\s\S]*?(<div class="feldgruppe kommentare">)/, "$1");
       kommentarBinden(dlg, x, istAufgabe);
-      melden(beteiligte(x), `${wer()} zu „${x.titel}“: ${text}`);
+      melden(beteiligte(x), `${wer()} zu „${x.titel}“: ${text}`, "meldung.kommentar");
       render();
     } catch (e) { fehler(e); }
   });
@@ -818,7 +820,7 @@ async function erledigen(id) {
     d.aufgaben.splice(i, 1);
     return null;
   });
-  if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`);
+  if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`, "meldung.erledigt");
   status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
     alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt, aid) });
   ABLAGE.bald(11e3);   // C157: nach der Frist für „Rückgängig“ im OneDrive ablegen
@@ -1048,7 +1050,7 @@ async function vorschlagErledigen(datei, uebernehmen) {
       }
     });
     await OD.loeschen(`${CFG.eingang}/${datei}`).catch(() => {});
-    if (uebernehmen) for (const e of v.eintraege) if (e.zuruf && !e.gemeldet && e.person && e.person !== (e.von || v.von)) melden([e.person], `Zuruf von ${e.von || v.von || wer()}: ${e.titel}`);
+    if (uebernehmen) for (const e of v.eintraege) if (e.zuruf && !e.gemeldet && e.person && e.person !== (e.von || v.von)) melden([e.person], `Zuruf von ${e.von || v.von || wer()}: ${e.titel}`, "meldung.zuruf");
     S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
     status(uebernehmen ? `${v.eintraege.length} übernommen` : "Vorschlag verworfen");
     render();
