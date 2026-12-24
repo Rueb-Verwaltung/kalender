@@ -11,6 +11,7 @@ window.KAL_CONFIG = {
   anhaenge: "Kalender App/Anhänge",             // Dateien und E-Mails (.eml), die an Aufgaben hängen (auch aus dem Büro)
   erledigt: "Kalender App/Erledigte Aufgaben",  // Vorschlag für die Ablage; gewählt wird unter Mehr (C157)
   cockpit: "Rüb Cockpit/kalender.json",         // Übergabe an die Tagesansicht der Startseite
+  realcash: "Rüb Cockpit/realcash.json",         // Mindestbestand und Kontostand je Tag aus Real Cash (nur lesen, C192)
   wiedervorlage: "Wiedervorlage",                // Ordner „JJJJ-MM-TT Titel“ erscheinen als Wiedervorlage (nur lesen)
   meldungen: "Rüb Cockpit/Meldungen",
   eingang: "Kalender App/Eingang",              // Vorschläge (Post → Aufgabe, Claude); Übernahme nur per Knopf           // eine Datei je Meldung; Power Automate schickt sie als Push und löscht sie

@@ -142,7 +142,7 @@ function viewWoche() {
   let tage = "";
   for (let i = 0; i < 7; i++) {
     const d = plusTage(start, i), l = [...(e.get(d) || [])].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
-    tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.length || ""}</span></div>
+    tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.length || ""}</span></div>${KONTO.zeile(d)}
       ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
   }
   return `<div class="karte kal"><div class="kal-kopf">
@@ -229,6 +229,7 @@ function kalenderAnsicht() {
     ${legende(imMonat)}
     ${ansichtWahl()}
   </div>
+  ${KONTO.karte(A.tag)}
   <div class="karte k-termine">
     <div class="karte-kopf"><h2>${wochentag(A.tag)}, ${datumDe(A.tag)} · Termine</h2><span class="neben">${tagTermine.length || ""}</span></div>
     ${tagTermine.length ? `<ul class="liste">${tagTermine.map(tagZeile).join("")}</ul>` : `<p class="leer">Keine Termine.</p>`}
@@ -1275,7 +1276,7 @@ function zeigeLogin(text) {
   $("#btn-login").addEventListener("click", () => AUTH.anmelden());
 }
 async function neuLaden() {
-  try { await laden(); render(); await sofortAnwenden(); ABLAGE.bald(); }
+  try { await laden(); render(); KONTO.bald(); await sofortAnwenden(); ABLAGE.bald(); }
   catch (e) { if (e instanceof NichtAngemeldet) zeigeLogin(); else fehler(e); }
 }
 async function start() {
@@ -1291,6 +1292,7 @@ async function start() {
     sofortAnwenden().finally(() => ABLAGE.bald(3000));
     auftragAusfuehren();
     ferienLaden();
+    KONTO.bald();
     setTimeout(() => abfallImOrdner().catch((e) => console.warn("Abfallkalender", e)), 1500);
     setTimeout(() => excelPruefen().then((x) => x && excelGefunden()).catch((e) => console.warn("Excel-Abgleich", e)), 2500);
     // Monatliche Sicherung beim ersten Öffnen im Monat (still im Hintergrund)
