@@ -24,9 +24,16 @@ const KONTO = {
     const k = LS.get("kontoTage", null);
     if (!k || tag < k.ab) return null;
     const w = k.werte[Math.round((zuDatum(tag) - zuDatum(k.ab)) / 864e5)];
-    return Array.isArray(w) && w.every(Number.isFinite) ? { konto: k.konto, mindestens: w[0], stand: w[1] } : null;
+    return Array.isArray(w) && w.every(Number.isFinite) ? { konto: k.konto, mindestens: w[0], stand: w[1], monat: w[2], jahr: w[3] } : null;
   },
   euro(n) { return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n).replace("-", "−"); },
+  // Neben „Dezember 2026“: Sollbeträge des gewählten Tages (C199). Liegt er nicht im gezeigten Monat, bleibt der Platz leer.
+  kopf(tag, monat) {
+    const k = tag.slice(0, 7) === monat ? this.am(tag) : null;
+    if (!k || k.monat === undefined || k.jahr === undefined) return "";
+    return `<a class="k-soll num" href="../realcash/#kalender" aria-label="Soll am ${datumDe(tag)}: gesamt ${this.euro(k.mindestens)}, Jahresausgaben ${this.euro(k.jahr)}, Monatsausgaben ${this.euro(k.monat)}">${
+      [["Gesamt", k.mindestens], ["Jahr", k.jahr], ["Monat", k.monat]].map(([t, n]) => `<span><i>${t}</i><b>${this.euro(n)}</b></span>`).join("")}</a>`;
+  },
   // Monatsansicht: eine Karte zum gewählten Tag, Tipp öffnet Real Cash
   karte(tag) {
     const k = this.am(tag);
