@@ -184,16 +184,31 @@ function monatChips(liste, h) {
   const chips = sortiert.map(chip).filter(Boolean);
   return chips.slice(0, 3).join("") + (chips.length > 3 ? `<i class="kc kc-mehr">+${chips.length - 3}</i>` : "");
 }
-// Wischen links/rechts blättert Monat bzw. Woche (C125)
+// Wischen links/rechts blättert Monat bzw. Woche (C125); das Blatt folgt dem Finger und gleitet weiter (C198)
+let wischVon = 0;
 function wischen(el, weiter) {
   if (!el) return;
-  let x0 = null, y0 = 0;
-  el.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+  el.dataset.wischEigen = "beide";   // hier blättern, nicht zur Startseite
+  const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, gleiten = (von, nach, ms) => el.animate([von, nach], { duration: ms, easing: "cubic-bezier(.2,.8,.3,1)" });
+  const lage = (px, o = 1) => ({ transform: `translateX(${px}px)`, opacity: o });
+  if (wischVon && !ruhig) gleiten(lage(wischVon * el.offsetWidth * 0.45, 0.2), lage(0), 220);
+  wischVon = 0;
+  let x0 = null, y0 = 0, quer = false;
+  const los = () => { x0 = null; quer = false; el.style.transform = ""; };
+  el.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; quer = false; }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (x0 === null) return;
+    const t = e.touches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (!quer && (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3)) return;
+    quer = true; if (!ruhig) el.style.transform = `translateX(${dx * 0.7}px)`;
+  }, { passive: true });
   el.addEventListener("touchend", (e) => {
     if (x0 === null) return;
-    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); weiter(dx < 0 ? 1 : -1); }
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; los();
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); wischVon = dx < 0 ? 1 : -1; weiter(wischVon); }
+    else if (Math.abs(dx) > 10 && !ruhig) gleiten(lage(dx * 0.7), lage(0), 160);
   });
+  el.addEventListener("touchcancel", los);
 }
 function kalenderAnsicht() {
   if (A.ansicht === "woche") return viewWoche();
@@ -383,6 +398,7 @@ function wischenBinden(main) {
   $$(".a-zeile", main).forEach((li) => {
     const haken = li.querySelector("[data-erledigt]");
     if (!haken) return;
+    li.dataset.wischEigen = "rechts";   // nach rechts hakt ab, sonst führt Wischen zur Startseite (wischen.js)
     let x0 = 0, y0 = 0, dx = 0, aktiv = false, aus = false;
     li.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; aktiv = false; aus = false; }, { passive: true });
     li.addEventListener("touchmove", (e) => {
