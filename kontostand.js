@@ -28,11 +28,12 @@ const KONTO = {
   },
   euro(n) { return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n).replace("-", "−"); },
   // Neben „Dezember 2026“: Sollbeträge des gewählten Tages (C199). Liegt er nicht im gezeigten Monat, bleibt der Platz leer.
+  // Gesamt = Kontostand laut Plan, Jahr und Monat = Anteile am Mindestbestand; die Reserve des Plans steckt nur in Gesamt.
   kopf(tag, monat) {
     const k = tag.slice(0, 7) === monat ? this.am(tag) : null;
     if (!k || k.monat === undefined || k.jahr === undefined) return "";
-    return `<a class="k-soll num" href="../realcash/#kalender" aria-label="Soll am ${datumDe(tag)}: gesamt ${this.euro(k.mindestens)}, Jahresausgaben ${this.euro(k.jahr)}, Monatsausgaben ${this.euro(k.monat)}">${
-      [["Gesamt", k.mindestens], ["Jahr", k.jahr], ["Monat", k.monat]].map(([t, n]) => `<span><i>${t}</i><b>${this.euro(n)}</b></span>`).join("")}</a>`;
+    return `<a class="k-soll num" href="../realcash/#kalender" aria-label="Soll am ${datumDe(tag)}: Kontostand laut Plan ${this.euro(k.stand)}, Jahresausgaben ${this.euro(k.jahr)}, Monatsausgaben ${this.euro(k.monat)}">${
+      [["Gesamt", k.stand], ["Jahr", k.jahr], ["Monat", k.monat]].map(([t, n]) => `<span><i>${t}</i><b>${this.euro(n)}</b></span>`).join("")}</a>`;
   },
   // Monatsansicht: eine Karte zum gewählten Tag, Tipp öffnet Real Cash
   karte(tag) {
