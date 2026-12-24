@@ -417,6 +417,7 @@ const XLSX_TYP = "application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 
 /* ---------- Export ins OneDrive: „aktuell“ nach jeder Änderung, Archiv einmal pro Monat ---------- */
 async function exportSchreiben(archiv = false, erzwingen = false) {
+  await frischAbwarten();
   const d = S.daten, monat = heute().slice(0, 7);
   const ics = icsText(d), xlsx = await xlsxErzeugen(typeof excelBlaetterMitAbdruck === "function" ? excelBlaetterMitAbdruck(d) : exportBlaetter(d));
   await OD.ordnerSicher(archiv ? CFG.archiv : CFG.export);
