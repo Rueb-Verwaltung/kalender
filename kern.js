@@ -503,9 +503,11 @@ async function cockpitSchreiben() {
   await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(c, null, 1), "application/json");
   await erinnerungenPlanen(c).catch((e) => console.warn("Push-Plan", e));
 }
+/* Beginn mitgeben: Ist die Erinnerungszeit beim Anlegen schon vorbei, erinnert der Push-Dienst sofort */
+function beginnIso(e) { const d = new Date(`${e.datum}T${e.zeit}:00`); return isNaN(d) ? undefined : d.toISOString(); }
 /* Erinnerungen für den Push-Dienst (C79): an die Person des Eintrags, sonst an beide */
 function pushPlan(c = cockpitDaten()) {
-  const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung,
+  const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung, beginn: beginnIso(e),
     titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
     an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" }));
   return plan.concat(gebPush());
