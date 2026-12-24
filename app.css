@@ -653,3 +653,21 @@ a.zeile { color: inherit; text-decoration: none; }
 .bezug-weg { flex: none; width: 44px; min-height: 44px; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
 .bezug-weg:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
 .anlage-neu { width: 100%; margin: 8px 0 0; min-height: 44px; }
+
+/* ---------- Uhrzeit-Auswahl (C175) ---------- */
+.zeit-feld { position: relative; }
+.zeit-feld input[type="time"] { position: absolute; right: 14px; bottom: 8px; width: 1px; height: 1px; flex: none; padding: 0 !important; opacity: 0; pointer-events: none; }
+.zeit-feld .de-wert { margin: 0; font-size: 16px; color: var(--text); padding-right: 22px; background: no-repeat right 2px center / 14px var(--pfeil); }
+.uz-knopf { position: absolute; inset: 0; width: 100%; border: 0; background: none; padding: 0; }
+.uz-knopf:focus-visible { outline-offset: -2px; }
+.uz-schnell { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; }
+.uz-schnell button, .uz-raster button { min-width: 0; min-height: 44px; padding: 4px; border: 1px solid var(--linie); border-radius: var(--r-klein); background: var(--flaeche); color: var(--text); font-weight: 500; }
+.uz-schnell button { font-size: 14px; line-height: 1.2; padding: 4px 2px; }
+.uz-text { display: block; width: 100%; margin: 6px 0 0; padding: 0; border: 0; border-bottom: 1px solid var(--linie); background: none; text-align: center; line-height: 1.25; font-size: 36px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.uz-text:focus { outline: none; border-bottom-color: var(--akzent); }
+.uz-fehler { margin: 4px 0 0; text-align: center; font-size: 14px; color: var(--marke); }
+.uz-fehler:empty { display: none; }
+.uz-lbl { display: block; margin: 8px 2px 4px; font-size: 13px; color: var(--text-2); }
+.uz-raster { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; font-variant-numeric: tabular-nums; }
+.uz-raster button { font-size: 16px; }
+.uz-raster button[aria-pressed="true"] { background: var(--akzent); color: var(--auf-akzent); border-color: transparent; font-weight: 600; }

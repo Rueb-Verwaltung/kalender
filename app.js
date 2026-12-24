@@ -513,11 +513,11 @@ function blattOeffnen(html, { dlg = $("#dlg"), klein = false } = {}) {
   deutscheAnzeige(dlg);
   return dlg;
 }
-// C21: Datum/Uhrzeit immer deutsch lesbar – auch wenn das Gerät auf Englisch steht (Auswahl bleibt nativ, gespeichert bleibt ISO)
+// C21: Datum/Uhrzeit immer deutsch lesbar – auch wenn das Gerät auf Englisch steht (Datumsauswahl bleibt nativ, Uhrzeit siehe uhrzeit.js, gespeichert bleibt ISO)
 const WT_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 function deText(inp) {
   const v = inp.value;
-  if (!v) return "";
+  if (!v) return inp.dataset.leer || "";
   if (inp.type === "date") { const [j, m, t] = v.split("-"); const w = new Date(+j, +m - 1, +t).getDay(); return `${WT_KURZ[w]}, ${t}.${m}.${j}`; }
   if (inp.type === "time") return v.slice(0, 5) + " Uhr";
   return "";
@@ -594,8 +594,8 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     <div class="feldgruppe">
       ${feld("e-titel", "Was?", x.titel, 'required enterkeyhint="next"')}
       <div class="feld"><label for="e-datum">Datum</label><input type="date" id="e-datum" value="${esc(datum || "")}"></div>
-      <div class="feld"><label for="e-von">Uhrzeit <span class="leise">(leer = ganztägig)</span></label><input type="time" id="e-von" value="${esc(x.zeit || "")}"></div>
-      <div class="feld" id="e-bis-feld" ${x.zeit ? "" : "hidden"}><label for="e-bis">Bis</label><input type="time" id="e-bis" value="${esc(x.zeitEnde || "")}"></div>
+      <div class="feld"><label for="e-von">Uhrzeit</label><input type="time" id="e-von" data-leer="Ganztägig" value="${esc(x.zeit || "")}"></div>
+      <div class="feld" id="e-bis-feld" ${x.zeit ? "" : "hidden"}><label for="e-bis">Bis</label><input type="time" id="e-bis" data-leer="Ohne Ende" value="${esc(x.zeitEnde || "")}"></div>
       ${rhythmusFelder(x.rhythmus)}
     </div>
     <div class="seg-feld e-art-feld"><span class="lbl">${neu ? "Termin oder Aufgabe?" : "Art"}</span>
@@ -670,6 +670,8 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   $$("#e-art [data-w]", dlg).forEach((b) => b.addEventListener("click", () => { haken.checked = b.dataset.w === "aufgabe"; hakenGesetzt = true; anpassen(); }));
   haken.addEventListener("change", () => { hakenGesetzt = true; anpassen(); });
   $("#e-von", dlg).addEventListener("input", anpassen);
+  UHRZEIT.anhaengen($("#e-von", dlg), () => ({ titel: "Uhrzeit", datum: $("#e-datum", dlg).value }));
+  UHRZEIT.anhaengen($("#e-bis", dlg), () => ({ titel: "Bis", von: $("#e-von", dlg).value }));
   anpassen();
   // Schnelleingabe: Satz zerlegen und Felder füllen (alles im Gerät)
   const schnell = $("#e-schnell", dlg);
