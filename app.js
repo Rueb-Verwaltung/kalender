@@ -95,6 +95,7 @@ function render() {
   $(".nav").hidden = false;
   $(".plus").hidden = b === "mehr";
   const main = $("#inhalt");
+  main.dataset.bild = A.tag === heute() && A.monat === heute().slice(0, 7) && !A.suche && !A.bereich ? "" : "aus";   // Wischbild nur vom Stand, mit dem der Kalender öffnet (wischen.js)
   main.innerHTML = (b === "mehr" ? "" : vorschlagKarten()) + (b === "kalender" ? viewKalender() : b === "aufgaben" ? viewAufgaben() : viewMehr());
   binde(main);
   untenLegen(main);
