@@ -235,6 +235,7 @@ const ABLAGE = (() => {
     });
     $("#abform", dlg).addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      if (!$("#ab-ordner", dlg).value.trim()) { $("#ab-ordner", dlg).focus(); status("Bitte einen Ordner wählen.", true); return; }
       const knopf = $("[type=submit]", dlg); knopf.disabled = true;
       try {
         const o = await ordnerWaehlen($("#ab-ordner", dlg).value);

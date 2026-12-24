@@ -308,7 +308,7 @@ function bereicheBlatt() {
   $("#bform", dlg).addEventListener("submit", async (e) => {
     e.preventDefault();
     const sauber = liste.map((b) => ({ name: b.name.trim(), farbe: b.farbe })).filter((b) => b.name);
-    if (new Set(sauber.map((b) => b.name.toLowerCase())).size !== sauber.length) { status("Ein Bereich steht doppelt.", true); return; }
+    if (new Set(sauber.map((b) => b.name.toLowerCase())).size !== sauber.length) { const n = sauber.map((b) => b.name.toLowerCase()), d = n.find((x, i) => n.indexOf(x) !== i); $$("[data-bn]", dlg).filter((i) => i.value.trim().toLowerCase() === d).pop()?.focus(); status("Ein Bereich steht doppelt.", true); return; }
     try { await speichern((d) => { d.bereiche = sauber; }); dlg.close(); status("Bereiche gesichert"); render(); } catch (err) { fehler(err); }
   });
 }
@@ -432,14 +432,13 @@ function zurufOeffnen() {
     `<div class="feldgruppe"><div class="feld"><label for="z-an">An</label><select id="z-an">${andere.map((p) => `<option>${esc(p)}</option>`).join("")}</select></div>
      <div class="feld block"><label for="z-text">Was soll erledigt werden?</label><textarea id="z-text" rows="2" placeholder="z. B. Bitte Müll rausbringen"></textarea></div>
      <div class="feld"><label for="z-datum">Bis wann? (optional)</label><input type="date" id="z-datum"></div></div>
-     <p class="hinweis" style="margin:4px 4px 0">Wird eine Aufgabe für die Person, mit Mitteilung. Du siehst hier, ob sie offen, geplant oder erledigt ist.</p>
-     <p class="hinweis neg" id="z-fehler" role="alert" style="margin:4px"></p>`,
+     <p class="hinweis" style="margin:4px 4px 0">Wird eine Aufgabe für die Person, mit Mitteilung. Du siehst hier, ob sie offen, geplant oder erledigt ist.</p>`,
     `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer">Senden</button>`, "zform"), { klein: true });
   $("#z-text", dlg).focus();
   $("#zform", dlg).addEventListener("submit", async (e) => {
     e.preventDefault();
     const titel = $("#z-text", dlg).value.trim(), an = $("#z-an", dlg).value, datum = $("#z-datum", dlg).value;
-    if (!titel) { $("#z-fehler", dlg).textContent = "Bitte eintragen, was erledigt werden soll."; return; }
+    if (!titel) { $("#z-text", dlg).focus(); status("Bitte eintragen, was erledigt werden soll.", true); return; }
     try {
       await speichern((d) => { d.aufgaben.push({ id: uid(), angelegt: new Date().toISOString(), von: wer(), titel, faellig: datum, zeit: "", zeitEnde: "", ort: "", person: an, bereich: "", notiz: "", rhythmus: null, erinnern: null, zuruf: true }); });
       dlg.close(); status(`Zuruf an ${an} gesendet`); render();
@@ -699,15 +698,17 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       bereich: $("#e-bereich", dlg).value.trim(), notiz: $("#e-notiz", dlg).value.trim(), anleitung: $("#e-anleitung", dlg).value.trim(), rhythmus: rhythmusLesen(dlg),
       erinnern: zeit && er !== "" ? +er : null, mitHaken: haken.checked };
   };
+  // Liefert [Text, Feld] zur ersten verletzten Pflichtangabe oder null
   const pruefen = (w) => {
-    if (!hakenGesetzt) return "Bitte wählen: Termin oder Aufgabe.";
-    if (!w.titel) return "Bitte eintragen, worum es geht.";
-    if (!w.mitHaken && !w.datum) return "Ohne Abhaken braucht der Eintrag ein Datum.";
-    if (w.rhythmus && !w.datum) return "Für eine Wiederholung braucht es ein Datum.";
-    if (w.ende && w.ende < w.datum) return "Der letzte Tag liegt vor dem ersten.";
-    if (w.zeitEnde && w.zeitEnde < w.zeit) return "„Bis“ liegt vor der Uhrzeit.";
-    return "";
+    if (!hakenGesetzt) return ["Bitte wählen: Termin oder Aufgabe.", "#e-art button"];
+    if (!w.titel) return ["Bitte eintragen, worum es geht.", "#e-titel"];
+    if (!w.mitHaken && !w.datum) return ["Ein Termin braucht ein Datum.", "#e-datum"];
+    if (w.rhythmus && !w.datum) return ["Für eine Wiederholung braucht es ein Datum.", "#e-datum"];
+    if (w.ende && w.ende < w.datum) return ["Der letzte Tag liegt vor dem ersten.", "#e-ende"];
+    if (w.zeitEnde && w.zeitEnde < w.zeit) return ["„Bis“ liegt vor der Uhrzeit.", "#e-bis"];
+    return null;
   };
+  const pflichtFehlt = ([text, feld]) => { $(feld, dlg)?.focus(); status(text, true); };
   // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
   const ablegen = (d, w) => {
     const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
@@ -742,7 +743,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   });
   $("#e-status", dlg)?.addEventListener("click", async () => {
     const w = werte(), f = pruefen(w);
-    if (f) { status(f, true); return; }
+    if (f) { pflichtFehlt(f); return; }
     sperren(true);
     try {
       if (!(await vorbereiten())) return;
@@ -754,7 +755,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   $("#eform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const w = werte(), f = pruefen(w);
-    if (f) { status(f, true); return; }
+    if (f) { pflichtFehlt(f); return; }
     sperren(true);
     try {
       if (!(await vorbereiten())) return;
@@ -783,7 +784,7 @@ function kommentarHtml(x) {
 function kommentarBinden(dlg, x, istAufgabe) {
   $("#k-senden", dlg).addEventListener("click", async () => {
     const text = $("#k-text", dlg).value.trim();
-    if (!text) return;
+    if (!text) { $("#k-text", dlg).focus(); status("Bitte zuerst einen Kommentar schreiben.", true); return; }
     if (!wer()) { ichWaehlen(); return; }
     const c = { von: wer(), am: new Date().toISOString(), text };
     try {
@@ -1227,6 +1228,7 @@ function excelBlatt() {
   });
   $("#xl-form", dlg).addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!liste.some((c) => c.an)) { status("Bitte mindestens eine Änderung anhaken.", true); return; }
     const n = liste.filter((c) => c.an).length, loeschen = liste.filter((c) => c.an && c.typ === "fehlt").length;
     try {
       const tun = () => speichern((d) => excelAnwenden(d, liste));
