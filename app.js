@@ -96,10 +96,23 @@ function render() {
   const main = $("#inhalt");
   main.innerHTML = (b === "mehr" ? "" : vorschlagKarten()) + (b === "kalender" ? viewKalender() : b === "aufgaben" ? viewAufgaben() : viewMehr());
   binde(main);
+  untenLegen(main);
   standAktuell();
   masse();
 }
-function masse() { document.documentElement.style.setProperty("--nav-h", $(".nav").offsetHeight + "px"); }
+function masse() {
+  const r = document.documentElement.style, w = $("#werkzeug");
+  r.setProperty("--nav-h", $(".nav").offsetHeight + "px");
+  r.setProperty("--werkzeug-h", w.hidden ? "0px" : w.offsetHeight + "px");
+}
+// Suche und Filter in die Leiste über dem Menü legen (C122). Wird dort gerade getippt, bleibt das Feld stehen,
+// sonst ginge beim Neuzeichnen die Tastatur zu.
+function untenLegen(main) {
+  const w = $("#werkzeug"), neu = $("[data-unten]", main), alt = w.firstElementChild;
+  if (neu && alt && alt.dataset.unten === neu.dataset.unten && $("input:focus", alt)) neu.remove();
+  else w.replaceChildren(...(neu ? [neu] : []));
+  w.hidden = !neu;
+}
 const offlineText = () => { const n = OFFLINE.anzahl(); return n ? `Offline · ${n} Eingabe${n === 1 ? "" : "n"} warte${n === 1 ? "t" : "n"}` : S.offline ? "Offline · letzter Stand" : ""; };
 function standAktuell() {
   const h = heute(), o = offeneAufgaben();
@@ -132,16 +145,19 @@ function viewWoche() {
       ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
   }
   return `<div class="karte kal"><div class="kal-kopf">
-      <button type="button" class="kal-pfeil" id="w-zurueck" aria-label="Vorige Woche">${ic("links")}</button>
-      <h2>KW ${kw} · ${datumDe(start).slice(0, 6)}–${datumDe(ende)}</h2>
-      <button type="button" class="kal-pfeil" id="w-vor" aria-label="Nächste Woche">${ic("pfeil")}</button></div>
-    ${ansichtWahl()}
-    ${start > h || ende < h ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : ""}</div>${tage}`;
+      <h2>KW ${kw} · ${datumDe(start).slice(0, 6)}–${datumDe(ende)}</h2></div>
+    ${ansichtWahl()}</div>${tage}`;
 }
-// Reiter „Kalender“: Suchfeld oben; mit Suchbegriff Trefferliste statt Monat/Woche (C19)
+// Reiter „Kalender“: Suchfeld und Wochenpfeile unten (C122); mit Suchbegriff Trefferliste statt Monat/Woche (C19)
 function viewKalender() {
-  const feld = `<div class="filter"><input type="search" id="f-suche" placeholder="Termine und Aufgaben suchen" value="${esc(A.suche)}" autocomplete="off"></div>`;
-  return feld + (A.suche.trim() ? kalenderTreffer() : kalenderAnsicht());
+  const h = heute(), sucht = !!A.suche.trim(), woche = !sucht && A.ansicht === "woche";
+  const montag = (d) => plusTage(d, -((zuDatum(d).getUTCDay() + 6) % 7));
+  const feld = `<div data-unten="kalender">${woche ? `<div class="kal-kopf wz-woche">
+      <button type="button" class="kal-pfeil" id="w-zurueck" aria-label="Vorige Woche">${ic("links")}</button>
+      ${montag(A.tag) !== montag(h) ? `<button type="button" class="knopf knopf-klein" id="k-heute">Heute</button>` : `<span class="kal-wisch">diese Woche</span>`}
+      <button type="button" class="kal-pfeil" id="w-vor" aria-label="Nächste Woche">${ic("pfeil")}</button></div>` : ""}
+    <div class="filter"><input type="search" id="f-suche" placeholder="Termine und Aufgaben suchen" aria-label="Termine und Aufgaben suchen" value="${esc(A.suche)}" autocomplete="off"></div></div>`;
+  return feld + (sucht ? kalenderTreffer() : kalenderAnsicht());
 }
 function kalenderTreffer() {
   const q = A.suche.trim().toLowerCase(), h = heute();
@@ -348,8 +364,8 @@ function viewAufgaben() {
   ].sort((a, b) => b.am.localeCompare(a.am)).slice(0, 30);
   return `${wer() ? `<div class="zuruf-zeile"><div class="segment" role="group" aria-label="Wessen Aufgaben"><button type="button" data-wen="meine" aria-pressed="${A.wen !== "alle"}">Meine</button><button type="button" data-wen="alle" aria-pressed="${A.wen === "alle"}">Alle</button></div>
     <button type="button" class="knopf" id="zuruf-neu">Zuruf an ${esc(ICH.filter((p) => p !== wer()).join(" & "))}</button></div>${zurufeHtml()}` : ""}
-  <div class="filter">
-    <input type="search" id="f-suche" placeholder="Suchen" value="${esc(A.suche)}" autocomplete="off">
+  <div class="filter" data-unten="aufgaben">
+    <input type="search" id="f-suche" placeholder="Suchen" aria-label="Aufgaben suchen" value="${esc(A.suche)}" autocomplete="off">
     <select id="f-bereich" aria-label="Bereich"><option value="">Alle Bereiche</option>${alleBereiche().map((b) => `<option ${A.bereich === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
   </div>
   ${(S.wv || []).filter(passtFilter).length ? `<div class="karte"><div class="karte-kopf"><h2>Wiedervorlage</h2><span class="neben">${(S.wv || []).filter(passtFilter).length}</span></div><p class="hinweis" style="margin:0 0 6px">Aus dem OneDrive-Ordner „${esc(CFG.wiedervorlage)}“. Erledigt, wenn der Ordner dort weg ist.</p><ul class="liste">${(S.wv || []).filter(passtFilter).map(wvZeile).join("")}</ul></div>` : ""}
@@ -825,9 +841,7 @@ function archivBlatt() {
   let filter = "alle", suche = "";
   const dlg = blattOeffnen(blattHtml("Archiv", `
     <p class="hinweis" style="margin:0 4px 8px">Nichts wird gelöscht: Abgehakte und archivierte Einträge bleiben hier mit Wer und Wann, Anleitung und Wiederholung.</p>
-    <div class="filter"><input type="search" id="ar-suche" placeholder="Im Archiv suchen" autocomplete="off"></div>
-    <div class="segment" id="ar-filter" role="group" aria-label="Archiv filtern" style="margin:8px 0">${[["alle", "Alle"], ["erledigt", "Erledigt"], ["archiviert", "Archiviert"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${w === filter}">${t}</button>`).join("")}</div>
-    <ul class="liste" id="ar-liste"></ul>`, `<button type="button" class="knopf primaer" data-zu>Schließen</button>`, "arform"));
+    <ul class="liste" id="ar-liste"></ul>`, `<div class="ar-unten"><div class="segment" id="ar-filter" role="group" aria-label="Archiv filtern">${[["alle", "Alle"], ["erledigt", "Erledigt"], ["archiviert", "Archiviert"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${w === filter}">${t}</button>`).join("")}</div><div class="filter"><input type="search" id="ar-suche" placeholder="Im Archiv suchen" aria-label="Im Archiv suchen" autocomplete="off"></div></div><button type="button" class="knopf primaer" data-zu>Schließen</button>`, "arform"));
   const zeichnen = () => {
     const q = suche.toLowerCase();
     const l = archivListe().filter((e) => filter === "alle" || e.grund === filter)
@@ -1129,7 +1143,7 @@ function binde(main) {
   $("#f-bereich", main)?.addEventListener("change", (e) => { A.bereich = e.target.value; render(); });
   $$("[data-wen]", main).forEach((b) => b.addEventListener("click", () => { A.wen = b.dataset.wen; LS.set("wen", A.wen); render(); }));
   $("#zuruf-neu", main)?.addEventListener("click", zurufOeffnen);
-  $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
+  $("#f-suche", main)?.addEventListener("input", (e) => { A.suche = e.target.value; clearTimeout(binde.t); binde.t = setTimeout(() => { render(); const s = $("#f-suche"); if (document.activeElement === s) return; s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250); });
   $("#k-zurueck", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", -1).slice(0, 7); render(); });
   $("#k-vor", main)?.addEventListener("click", () => { A.monat = plusMonate(A.monat + "-01", 1).slice(0, 7); render(); });
   wischen($("#k-gitter", main), (r) => { A.monat = plusMonate(A.monat + "-01", r).slice(0, 7); render(); });
@@ -1234,7 +1248,7 @@ design();
 
 /* ---------- Start ---------- */
 function zeigeLogin(text) {
-  $("#stand").textContent = ""; $(".nav").hidden = true; $(".plus").hidden = true; masse();
+  $("#stand").textContent = ""; $(".nav").hidden = true; $(".plus").hidden = true; $("#werkzeug").hidden = true; masse();
   $("#inhalt").innerHTML = `<div class="login">
     <img src="icons/icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:0 auto 18px;display:block">
     <h2>Anmelden</h2>

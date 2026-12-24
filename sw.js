@@ -1,6 +1,6 @@
 // App-Dateien immer zuerst frisch aus dem Netz, nur offline aus dem Cache.
 // OneDrive-Inhalte und Anmeldung werden NIE zwischengespeichert (andere Herkunft).
-const CACHE = "kalender-v56";
+const CACHE = "kalender-v57";
 const DATEIEN = ["./", "index.html", "app.css", "config.js", "nachholen.js", "speicher.js", "kern.js", "excel-abgleich.js", "ordnerbaum.js", "pdf.js", "ablage.js", "app.js", "lib/jszip.min.js", "fonts/barlow-400.woff2", "fonts/barlow-500.woff2", "fonts/barlow-600.woff2", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
