@@ -800,6 +800,36 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     } catch (err) { fehler(err); } finally { sperren(false); }
   });
 }
+function kommentarHtml(x) {
+  const k = x.kommentare || [];
+  return `<div class="gruppen-titel">Kommentare</div>
+    <div class="feldgruppe kommentare">
+      ${k.map((c) => `<div class="kommentar"><span class="k-kopf"><i class="t-punkt" style="--pf:${personFlaeche(c.von)}"></i>${esc(c.von || "?")} · ${esc(new Date(c.am).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}
+      <div class="kommentar-neu"><textarea id="k-text" rows="2" placeholder="${wer() ? "Kommentar schreiben" : "Kommentar (vorher unter Mehr wählen, wer Sie sind)"}"></textarea>
+      <button type="button" class="knopf knopf-klein" id="k-senden">Senden</button></div>
+    </div>`;
+}
+function kommentarBinden(dlg, x, istAufgabe) {
+  $("#k-senden", dlg).addEventListener("click", async () => {
+    const text = $("#k-text", dlg).value.trim();
+    if (!text) { $("#k-text", dlg).focus(); status("Bitte zuerst einen Kommentar schreiben.", true); return; }
+    if (!wer()) { ichWaehlen(); return; }
+    const c = { von: wer(), am: new Date().toISOString(), text };
+    try {
+      await speichern((d) => { const y = (istAufgabe ? d.aufgaben : d.termine).find((z) => z.id === x.id); if (y) (y.kommentare = y.kommentare || []).push(c); });
+      x.kommentare = [...(x.kommentare || []), c];
+      $(".kommentare", dlg).outerHTML = kommentarHtml(x).replace(/^[\s\S]*?(<div class="feldgruppe kommentare">)/, "$1");
+      kommentarBinden(dlg, x, istAufgabe);
+      melden(beteiligte(x), `${wer()} zu „${x.titel}“: ${text}`, "meldung.kommentar");
+      render();
+    } catch (e) { fehler(e); }
+  });
+}
+function verlaufHtml(id) {
+  const v = (S.daten.verlauf || []).filter((x) => x.id === id).slice(-5).reverse();
+  return v.length ? `<div class="gruppen-titel">Zuletzt erledigt</div><div class="feldgruppe">${v.map((x) => `<div class="feld"><span class="lbl">${datumDe(x.am)}</span><span class="wert">${x.faellig ? "fällig war " + datumDe(x.faellig) : ""}${x.wer ? " · " + esc(x.wer) : ""}</span></div>`).join("")}</div>` : "";
+}
+
 /* ---------- Aufgabe lesen (C206) ----------
    Tippen auf eine Aufgabe zeigt sie zum Lesen; „Bearbeiten“ öffnet das Formular (eintragBlatt). Öffnen und Schließen speichert nichts.
    angabe und langText nutzt auch das Archiv; bei angabe kommt der Wert schon mit esc() herein. */
@@ -844,35 +874,6 @@ function aufgabeAnsicht(id) {
       dlg.close(); render();
     } catch (e) { fehler(e); } finally { knoepfe.forEach((k) => { k.disabled = false; }); }
   });
-}
-function kommentarHtml(x) {
-  const k = x.kommentare || [];
-  return `<div class="gruppen-titel">Kommentare</div>
-    <div class="feldgruppe kommentare">
-      ${k.map((c) => `<div class="kommentar"><span class="k-kopf"><i class="t-punkt" style="--pf:${personFlaeche(c.von)}"></i>${esc(c.von || "?")} · ${esc(new Date(c.am).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}
-      <div class="kommentar-neu"><textarea id="k-text" rows="2" placeholder="${wer() ? "Kommentar schreiben" : "Kommentar (vorher unter Mehr wählen, wer Sie sind)"}"></textarea>
-      <button type="button" class="knopf knopf-klein" id="k-senden">Senden</button></div>
-    </div>`;
-}
-function kommentarBinden(dlg, x, istAufgabe) {
-  $("#k-senden", dlg).addEventListener("click", async () => {
-    const text = $("#k-text", dlg).value.trim();
-    if (!text) { $("#k-text", dlg).focus(); status("Bitte zuerst einen Kommentar schreiben.", true); return; }
-    if (!wer()) { ichWaehlen(); return; }
-    const c = { von: wer(), am: new Date().toISOString(), text };
-    try {
-      await speichern((d) => { const y = (istAufgabe ? d.aufgaben : d.termine).find((z) => z.id === x.id); if (y) (y.kommentare = y.kommentare || []).push(c); });
-      x.kommentare = [...(x.kommentare || []), c];
-      $(".kommentare", dlg).outerHTML = kommentarHtml(x).replace(/^[\s\S]*?(<div class="feldgruppe kommentare">)/, "$1");
-      kommentarBinden(dlg, x, istAufgabe);
-      melden(beteiligte(x), `${wer()} zu „${x.titel}“: ${text}`, "meldung.kommentar");
-      render();
-    } catch (e) { fehler(e); }
-  });
-}
-function verlaufHtml(id) {
-  const v = (S.daten.verlauf || []).filter((x) => x.id === id).slice(-5).reverse();
-  return v.length ? `<div class="gruppen-titel">Zuletzt erledigt</div><div class="feldgruppe">${v.map((x) => `<div class="feld"><span class="lbl">${datumDe(x.am)}</span><span class="wert">${x.faellig ? "fällig war " + datumDe(x.faellig) : ""}${x.wer ? " · " + esc(x.wer) : ""}</span></div>`).join("")}</div>` : "";
 }
 
 // Erledigen: wiederkehrend → nächste Fälligkeit, sonst aus der Liste ins Archiv (C131). Jede Erledigung landet
