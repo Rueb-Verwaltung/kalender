@@ -1138,7 +1138,7 @@ async function abfallImOrdner() {
   for (const f of dateien) {
     const meta = await graph(`${pfadUrl(`${ordner}/${f.name}`)}?select=id,@microsoft.graph.downloadUrl`);
     if (!meta) continue;
-    const res = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
+    const res = await window.RB_LADEN.datei(meta);
     if (!res.ok) continue;
     const text = await res.text(), h = heute(), ids = new Set(S.daten.aufgaben.map((a) => a.id));
     if (abfallAusIcs(text).some((a) => a.faellig >= h && !ids.has(a.id))) { await abfallImportieren(null, { text, quelle: f.name, stumm: true }); return; }

@@ -80,7 +80,13 @@ const ABLAGE = (() => {
       const STUECK = 16 * 327680;
       for (let ab = 0; ab < datei.size; ab += STUECK) {
         const bis = Math.min(ab + STUECK, datei.size);
-        const r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Range": `bytes ${ab}-${bis - 1}/${datei.size}` }, body: datei.slice(ab, bis) });
+        let r = null, f = null;
+        try { r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Range": `bytes ${ab}-${bis - 1}/${datei.size}` }, body: datei.slice(ab, bis) }); } catch (e) { f = e; }
+        // C208: Nimmt OneDrive die Teilstück-Adresse gar nicht an, geht die Datei in einem Stück mit Anmeldung
+        if (!ab && (f || [401, 403].includes(r.status)) && navigator.onLine !== false) {
+          r = await window.RB_LADEN.ganzHochladen(`${url}:/content?@microsoft.graph.conflictBehavior=rename`, datei);
+          if (r.ok) { erg = await r.json(); break; }
+        } else if (f) throw f;
         if (!r.ok) throw new Error(`„${datei.name}“ konnte nicht hochgeladen werden (${r.status}).`);
         if (bis === datei.size) erg = await r.json();
       }

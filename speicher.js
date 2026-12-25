@@ -119,7 +119,7 @@ const OD = {
   async jsonLesen(pfad) {
     const meta = await graph(`${pfadUrl(pfad)}?select=id,eTag,@microsoft.graph.downloadUrl`);
     if (!meta) return null;
-    const res = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
+    const res = await window.RB_LADEN.datei(meta);
     if (!res.ok) throw new Error(`„${pfad}“ konnte nicht geladen werden (${res.status})`);
     const text = await res.text();
     try { return { daten: JSON.parse(text), etag: meta.eTag, text }; }
@@ -146,10 +146,10 @@ const OD = {
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
     return m.eTag;
   },
-  // Inhalt einer Datei aus einer Ordnerliste: Graph liefert die Download-Adresse in Listen nicht immer mit – dann über die id
+  // Inhalt einer Datei aus einer Ordnerliste (laden.js, C208)
   async listenJson(f) {
-    if (f["@microsoft.graph.downloadUrl"]) return (await fetch(f["@microsoft.graph.downloadUrl"], { cache: "no-store" })).json();
-    return graph(`${GRAPH}/items/${encodeURIComponent(f.id)}/content`);
+    const res = await window.RB_LADEN.datei(f); if (!res.ok) throw new Error(`OneDrive-Fehler (${res.status})`);
+    return res.json();
   },
   async loeschen(pfad) { return graph(pfadUrl(pfad), { method: "DELETE" }); },
   async liste(pfad) { const j = await graph(`${pfadUrl(pfad)}:/children?$select=id,name,file,lastModifiedDateTime,@microsoft.graph.downloadUrl&$top=200`); return j?.value || []; },

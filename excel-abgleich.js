@@ -96,8 +96,8 @@ async function excelPruefen() {
   try { meta = await OD.element(EXCEL_DATEI()); } catch { return null; }
   if (!meta?.file) return null;
   if (LS.get("excelEtag") === meta.eTag) return (S.excel = null);   // zuletzt von diesem Gerät geschrieben
-  const url = (await graph(`${pfadUrl(EXCEL_DATEI())}?select=id,@microsoft.graph.downloadUrl`))["@microsoft.graph.downloadUrl"];
-  const x = await excelLesenAbgleich(await (await fetch(url)).arrayBuffer());
+  const res = await window.RB_LADEN.datei(meta); if (!res.ok) throw new Error(`Excel nicht ladbar (${res.status})`);
+  const x = await excelLesenAbgleich(await res.arrayBuffer());
   if (!x.gespeichert || x.aktuell === x.gespeichert) { LS.set("excelEtag", meta.eTag); return (S.excel = null); }   // von der App (anderes Gerät) geschrieben
   const liste = excelDiff(S.daten, x);
   S.excel = liste.length ? { liste, etag: meta.eTag } : null;

@@ -16,8 +16,8 @@ const ANZEIGE = (() => {
     if (/^(txt|csv|log|md|ics|vcf|json|xml)$/.test(e) || /^text\//.test(typ)) return "text";
     return OFFICE.test(e) ? "office" : "";
   }
-  async function laden(url) {
-    let r; try { r = await fetch(url, { cache: "no-store" }); } catch { throw new Error("Keine Verbindung zum OneDrive."); }
+  async function laden(m) {
+    let r; try { r = await window.RB_LADEN.datei(m); } catch (e) { if (e.anmelden) throw new NichtAngemeldet(); throw new Error("Keine Verbindung zum OneDrive."); }
     if (!r.ok) throw new Error(`OneDrive-Fehler (${r.status}).`);
     return new Uint8Array(await r.arrayBuffer());
   }
@@ -70,9 +70,7 @@ const ANZEIGE = (() => {
       if (art === "medium") { f.el.close(); return medium(name); }
       if (!art) throw new Error(UNBEKANNT);
       if ((m.size || 0) > GRENZE) throw new Error("Die Datei ist zu groß für die Anzeige in der App.");
-      const adresse = m["@microsoft.graph.downloadUrl"];
-      if (art !== "office" && !adresse) throw new Error("Die Unterlage lässt sich gerade nicht laden.");
-      const bytes = art === "office" ? await alsPdf(b.id) : await laden(adresse);
+      const bytes = art === "office" ? await alsPdf(b.id) : await laden(m);
       if (f.offen) await zeigen(f, art === "office" ? "pdf" : art, bytes);
     });
   }
