@@ -6,12 +6,12 @@
 :root {
   color-scheme: dark;
   --grund: #0b0b0b; --flaeche: #151515; --flaeche-2: #1f1f1f; --linie: #2e2e2e;
-  --text: #f2f1ee; --text-2: #a9a7a2; --akzent: #f2f1ee; --auf-akzent: #0b0b0b;
+  --text: #f2f1ee; --text-2: #c4c2bd; --akzent: #f2f1ee; --auf-akzent: #0b0b0b;
   --wasser: #444240; --wasser-2: #56534f; --band: #6b6863; --seg-an: #333230;
   --marke: #f2645f; --pos: #86d39a; --schaetz: #f2c94c; --schaetz-grund: rgba(242, 201, 76, .14);
   --serie-1: #d9d7d2; --serie-2: #c89b5c; --serie-3: #86d39a;
   --schatten: 0 6px 24px rgba(0, 0, 0, .5);
-  --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9a7a2' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c2bd' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   --r: 14px; --r-klein: 10px;
   --nav-h: 64px; --werkzeug-h: 0px;
   --unten: env(safe-area-inset-bottom, 0px);
@@ -21,8 +21,8 @@
   :root:not([data-theme="dark"]) {
     color-scheme: light;
     --grund: #f1f0ed; --flaeche: #ffffff; --flaeche-2: #f6f5f2; --linie: #dcdad5;
-    --text: #111111; --text-2: #5b5954; --akzent: #111111; --auf-akzent: #ffffff;
-    --wasser: #d4d2cd; --wasser-2: #b9b6b0; --band: #8e8b85; --seg-an: #ffffff; --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5954' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --text: #111111; --text-2: #45433f; --akzent: #111111; --auf-akzent: #ffffff;
+    --wasser: #d4d2cd; --wasser-2: #b9b6b0; --band: #8e8b85; --seg-an: #ffffff; --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345433f' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     --marke: #c42f2a; --pos: #1d7a3d; --schaetz: #7a5600; --schaetz-grund: #fff1c2;
     --serie-1: #2b2a28; --serie-2: #a8691c; --serie-3: #1d7a3d;
     --schatten: 0 4px 18px rgba(0, 0, 0, .10);
@@ -31,8 +31,8 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --grund: #f1f0ed; --flaeche: #ffffff; --flaeche-2: #f6f5f2; --linie: #dcdad5;
-  --text: #111111; --text-2: #5b5954; --akzent: #111111; --auf-akzent: #ffffff;
-  --wasser: #d4d2cd; --wasser-2: #b9b6b0; --band: #8e8b85; --seg-an: #ffffff; --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5954' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --text: #111111; --text-2: #45433f; --akzent: #111111; --auf-akzent: #ffffff;
+  --wasser: #d4d2cd; --wasser-2: #b9b6b0; --band: #8e8b85; --seg-an: #ffffff; --pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345433f' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   --marke: #c42f2a; --pos: #1d7a3d; --schaetz: #7a5600; --schaetz-grund: #fff1c2;
   --serie-1: #2b2a28; --serie-2: #a8691c; --serie-3: #1d7a3d;
   --schatten: 0 4px 18px rgba(0, 0, 0, .10);
@@ -47,6 +47,7 @@ body {
 }
 ::selection { background: var(--akzent); color: var(--auf-akzent); }
 input, select, textarea, button { font: inherit; color: inherit; caret-color: var(--akzent); }
+::placeholder { color: var(--text-2); opacity: 1; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; border-radius: 6px; }
 svg { display: block; }
@@ -117,10 +118,10 @@ main.rein-rechts { animation: rein-r .2s cubic-bezier(.2, .7, .2, 1); }
 /* Real Cash */
 .rc-kacheln { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .rc-kachel { background: var(--flaeche-2); border-radius: var(--r-klein); padding: 8px 8px 9px; min-width: 0; }
-.rc-kachel span { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-kachel span { display: block; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-kachel b { display: block; font-size: 17px; font-weight: 600; margin-top: 2px; white-space: nowrap; }
 .rc-kachel.rc { background: var(--wasser); }
-.rc-kachel.rc span { color: var(--text); opacity: .85; }
+.rc-kachel.rc span { color: var(--text); }
 .anteil { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--flaeche-2); gap: 2px; }
 .anteil span { display: block; min-width: 0; }
 .status-text { font-size: 13px; font-weight: 500; }
@@ -141,9 +142,9 @@ main.rein-rechts { animation: rein-r .2s cubic-bezier(.2, .7, .2, 1); }
 .zeile-betrag { text-align: right; flex: none; }
 .zeile-betrag .b1 { font-weight: 500; }
 .zeile-betrag .b2 { font-size: 13px; color: var(--text-2); }
-.datum { flex: none; width: 42px; text-align: center; line-height: 1.1; color: var(--text-2); font-size: 12px; }
+.datum { flex: none; width: 42px; text-align: center; line-height: 1.1; color: var(--text-2); font-size: 13px; }
 .datum b { display: block; font-size: 17px; color: var(--text); font-weight: 600; }
-.merkmal { font-size: 12px; color: var(--text-2); }
+.merkmal { font-size: 13px; color: var(--text-2); }
 .merkmal.null { color: var(--schaetz); }
 .mehr-knopf {
   display: block; width: 100%; margin-top: 8px; min-height: 44px; border-radius: var(--r-klein);
@@ -201,10 +202,10 @@ table.rechnung tr.summe td { font-weight: 600; }
 /* ---------- Kalender ---------- */
 .kal-zahlen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
 .kal-zahl { background: var(--flaeche-2); border-radius: var(--r-klein); padding: 9px 10px; }
-.kal-zahl span { display: block; font-size: 12px; color: var(--text-2); }
+.kal-zahl span { display: block; font-size: 13px; color: var(--text-2); }
 .kal-zahl b { font-size: 17px; font-weight: 600; }
 .kurve { width: 100%; height: auto; touch-action: pan-y; }
-.kurve text { font-size: 10px; fill: var(--text-2); font-family: var(--schrift); }
+.kurve text { font-size: 11px; fill: var(--text-2); font-family: var(--schrift); }
 .monat { border-top: 1px solid var(--linie); }
 .monat:first-of-type { border-top: 0; }
 .monat > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0; cursor: pointer; min-height: 48px; }
@@ -225,17 +226,17 @@ table.rechnung tr.summe td { font-weight: 600; }
 .objekt-kopf b { font-size: 17px; font-weight: 600; flex: 1; min-width: 0; }
 .objekt-zahlen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
 .objekt-zahlen div { background: var(--flaeche-2); border-radius: var(--r-klein); padding: 8px; }
-.objekt-zahlen span { display: block; font-size: 12px; color: var(--text-2); }
+.objekt-zahlen span { display: block; font-size: 13px; color: var(--text-2); }
 .objekt-zahlen b { font-weight: 600; }
 .v-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--flaeche-2); display: grid; place-items: center; flex: none; color: var(--akzent); }
 .v-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
-.herkunft { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.herkunft { display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
 .herkunft.schaetzung { background: var(--schaetz-grund); color: var(--schaetz); }
 .herkunft.beleg { background: var(--flaeche-2); color: var(--text-2); }
 .herkunft.hoch { background: var(--flaeche-2); color: var(--text-2); }
 .wert-schaetzung { color: var(--schaetz); }
 .wert-fehlt { color: var(--marke); }
-.chip { font-size: 12px; color: var(--text-2); }
+.chip { font-size: 13px; color: var(--text-2); }
 
 /* ---------- Mehr ---------- */
 .gruppe { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); margin: 0 0 12px; overflow: hidden; }
@@ -265,7 +266,7 @@ table.rechnung tr.summe td { font-weight: 600; }
 .meldung.mit-aktion.an { pointer-events: auto; }
 .meldung-aktion { margin-left: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px;
   background: var(--grund); color: var(--text); font: 600 14px var(--schrift); cursor: pointer; }
-.meldung.fehler { background: var(--marke); color: #fff; white-space: normal; border-radius: 14px; }
+.meldung.fehler { background: var(--marke); color: var(--auf-akzent); white-space: normal; border-radius: 14px; }
 .plus {
   position: absolute; right: 16px; bottom: calc(100% + 14px);
   width: 56px; height: 56px; border-radius: 18px; border: 0;
@@ -295,7 +296,7 @@ input.suche { flex: 1.4; }
 }
 .nav a {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; min-height: 52px;
-  color: var(--text-2); text-decoration: none; font-size: 12px; font-weight: 500; border-radius: 12px;
+  color: var(--text-2); text-decoration: none; font-size: 13px; font-weight: 500; border-radius: 12px;
 }
 .nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .nav a[aria-current="page"] { color: var(--akzent); }
@@ -454,7 +455,7 @@ a.zeile { color: inherit; text-decoration: none; }
 .kal-gitter { touch-action: pan-y; }
 .kal-titel { margin: 2px 4px 8px; font-size: 17px; font-weight: 600; }
 .kal-unten { margin: 10px 2px 4px; }
-.kal-wisch { font-size: 12px; color: var(--text-2); }
+.kal-wisch { font-size: 13px; color: var(--text-2); }
 /* Monatszelle mit Titeln (C125): Etikett in Personenfarbe, Aufgaben mit Rahmen statt Fläche */
 .kt-chips { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .kc { display: block; font-style: normal; font-size: 11px; font-weight: 500; line-height: 15px; height: 15px; padding: 0 3px; border-radius: 3px;
@@ -482,15 +483,15 @@ a.zeile { color: inherit; text-decoration: none; }
 .t-punkt { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--pf, var(--p-ohne)); }
 .etiketten { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px;
-  background: var(--flaeche-2); border: 1px solid var(--linie); color: var(--text-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+  background: var(--flaeche-2); border: 1px solid var(--linie); color: var(--text-2); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .chip-person { position: relative; padding-left: 16px; color: var(--text); font-weight: 600; }
 .chip-person::before { content: ""; position: absolute; left: 6px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--pf); }
-.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 4px 2px; font-size: 12px; color: var(--text-2); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 4px 2px; font-size: 13px; color: var(--text-2); }
 .legende span { display: inline-flex; align-items: center; gap: 5px; }
 .legende i { width: 8px; height: 8px; border-radius: 50%; display: block; }
 .kal #k-heute { margin: 8px auto 0; display: block; }
 .z-zeit { flex: none; width: 86px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.liste .trenner { padding: 10px 16px 4px; font-size: 12px; color: var(--marke); text-transform: uppercase; letter-spacing: .04em; }
+.liste .trenner { padding: 10px 16px 4px; font-size: 13px; color: var(--marke); text-transform: uppercase; letter-spacing: .04em; }
 .a-zeile { display: flex; align-items: center; }
 .a-zeile .zeile { flex: 1; min-width: 0; padding-left: 4px; }
 .haken {
@@ -514,7 +515,7 @@ a.zeile { color: inherit; text-decoration: none; }
 .vorschau-tabelle th { position: sticky; top: 0; background: var(--flaeche-2); text-align: left; padding: 8px; font-weight: 600; }
 .vorschau-tabelle td { padding: 7px 8px; border-top: 1px solid var(--linie); vertical-align: top; }
 .vorschau-tabelle td:nth-child(n+2) { white-space: nowrap; color: var(--text-2); }
-.vorschau-tabelle small { display: block; color: var(--text-2); }
+.vorschau-tabelle small { display: block; font-size: 13px; color: var(--text-2); }
 
 /* Ein Formular: Schalter „Bleibt, bis abgehakt“ und aufklappbare Zusatzangaben */
 .leise { color: var(--text-2); font-size: 13px; }
@@ -611,8 +612,8 @@ a.zeile { color: inherit; text-decoration: none; }
 /* Bezug: Unterlage zur Aufgabe */
 .bezug { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--flaeche-2); }
 .bezug-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; overflow-wrap: anywhere; }
-.bezug-text .lbl { font-size: 12px; color: var(--text-2); }
-.bezug-text .leise { font-size: 12px; color: var(--text-2); }
+.bezug-text .lbl { font-size: 13px; color: var(--text-2); }
+.bezug-text .leise { font-size: 13px; color: var(--text-2); }
 .chip-bezug { color: var(--text-2); }
 /* Bereich mit Farbe (C121) */
 .chip-bereich { position: relative; padding-left: 16px; color: var(--text); }
@@ -692,6 +693,6 @@ a.zeile { color: inherit; text-decoration: none; }
 .kal-oben .kal-titel { margin: 0 4px; }
 .k-soll { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-right: 4px; color: inherit; text-decoration: none; white-space: nowrap; }
 .k-soll span { display: flex; flex-direction: column; align-items: flex-end; }
-.k-soll i { font-style: normal; font-size: 12px; color: var(--text-2); }
+.k-soll i { font-style: normal; font-size: 13px; color: var(--text-2); }
 .k-soll b { font-size: 14px; font-weight: 600; }
 @media (max-width: 350px) { .kal-oben { gap: 4px; } .k-soll { gap: 8px; margin-right: 0; } .k-soll b { font-size: 13px; } }
