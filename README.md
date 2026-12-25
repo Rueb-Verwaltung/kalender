@@ -59,3 +59,7 @@ Abgehakte Aufgaben legt die App lesbar im OneDrive ab: `<gewählter Ordner>/<Jah
 - **Nicht abgelegt:** Müll-Erinnerungen aus dem Abfallkalender, Termine und nur „Archiviertes“. E-Mails, die nur als Outlook-Link an der Aufgabe hängen, stehen als Link im PDF.
 - **Verschobener Ordner:** wird über die OneDrive-Kennung gefunden. Ist er gelöscht, meldet die App das und legt nichts neu an.
 - **Dateien:** `ablage.js` (Ablauf und neue Felder), `pdf.js` (PDF ohne Bibliothek), `ordnerbaum.js` (Baum wie im Büro). Test: `tests/aufgaben-ablage-c157-test.js` im Repo der Startseite.
+
+## Aufgabe lesen und bearbeiten (C206)
+
+Tippen auf eine Aufgabe (`[data-aufgabe]`) öffnet eine Leseansicht (`aufgabeAnsicht`): Angaben, Notiz, Anleitung, Unterlagen, Kommentare. Unten „Schließen“, „Bearbeiten“ (Formular wie bisher) und „Erledigt“ bzw. „Wieder öffnen“. Öffnen und Schließen speichert nichts. Termine, neue Einträge und die Sprachbefehle „verschieben“ und „löschen“ gehen weiter direkt ins Formular. Test: `tests/aufgabe-leseansicht-c206-test.js` im Repo der Startseite.

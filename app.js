@@ -800,6 +800,51 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     } catch (err) { fehler(err); } finally { sperren(false); }
   });
 }
+/* ---------- Aufgabe lesen (C206) ----------
+   Tippen auf eine Aufgabe zeigt sie zum Lesen; „Bearbeiten“ öffnet das Formular (eintragBlatt). Öffnen und Schließen speichert nichts.
+   angabe und langText nutzt auch das Archiv; bei angabe kommt der Wert schon mit esc() herein. */
+const angabe = (l, w) => (w ? `<div class="feld"><span class="lbl">${l}</span><span class="wert">${w}</span></div>` : "");
+const langText = (titel, text) => (text ? `<div class="gruppen-titel">${titel}</div><div class="feldgruppe"><p class="ar-text">${esc(text)}</p></div>` : "");
+function aufgabeAnsicht(id) {
+  // Immer den aktuellen Stand nehmen: ein Kommentar speichert und lädt dabei womöglich neu
+  const aktuell = () => S.daten.aufgaben.find((y) => y.id === id), x = aktuell();
+  if (!x) { status("Diese Aufgabe gibt es nicht mehr.", true); render(); return; }
+  const dateien = unterlagen(x);
+  const angaben = [
+    angabe("Fällig", x.faellig ? `<span class="${!x.erledigt && x.faellig < heute() ? "neg" : ""}">${wochentag(x.faellig)} ${datumDe(x.faellig)}${x.zeit ? `, ${esc(x.zeit)}${x.zeitEnde ? "–" + esc(x.zeitEnde) : ""} Uhr` : ""}</span>` : ""),
+    angabe("Erledigt", x.erledigt ? datumDe(String(x.erledigt).slice(0, 10)) : ""),
+    angabe("Wiederholung", x.rhythmus ? esc(rhythmusText(x.rhythmus)) : ""),
+    angabe("Person", esc(x.person || "")), angabe("Bereich", esc(x.bereich || "")), angabe("Ort", esc(x.ort || "")),
+  ].join("");
+  const dlg = blattOeffnen(blattHtml("Aufgabe", `
+    <h3 class="la-titel" tabindex="-1" autofocus>${esc(x.titel)}</h3>
+    ${angaben ? `<div class="feldgruppe">${angaben}</div>` : ""}
+    ${langText("Notiz", x.notiz)}
+    ${langText("Anleitung", x.anleitung)}
+    ${dateien.length ? `<div class="gruppen-titel">Unterlagen${dateien.length > 1 ? ` (${dateien.length})` : ""}</div>${dateien.map((b, i) => bezugHtml(b, i)).join("")}` : ""}
+    ${kommentarHtml(x)}`,
+    `<button type="button" class="knopf" data-zu>Schließen</button>
+     <button type="button" class="knopf" id="la-bearbeiten">Bearbeiten</button>
+     <button type="button" class="knopf primaer" id="la-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>`, "laform"));
+  $("#laform", dlg).addEventListener("submit", (e) => e.preventDefault());
+  bezugBinden(dlg, dateien);
+  kommentarBinden(dlg, x, true);
+  $("#la-bearbeiten", dlg).addEventListener("click", () => {
+    const a = aktuell(), angefangen = $("#k-text", dlg).value;
+    if (!a) { dlg.close(); status("Diese Aufgabe gibt es nicht mehr.", true); render(); return; }
+    aufgabeBlatt(a);
+    $("#k-text", dlg).value = angefangen;   // ein noch nicht gesendeter Kommentar geht mit ins Formular
+  });
+  $("#la-status", dlg).addEventListener("click", async () => {
+    const knoepfe = $$(".blatt-leiste button", dlg);
+    knoepfe.forEach((k) => { k.disabled = true; });
+    try {
+      if (x.erledigt) { await speichern((d) => { const y = d.aufgaben.find((z) => z.id === id); if (y) y.erledigt = null; }); status("Wieder offen"); }
+      else await erledigen(id);
+      dlg.close(); render();
+    } catch (e) { fehler(e); } finally { knoepfe.forEach((k) => { k.disabled = false; }); }
+  });
+}
 function kommentarHtml(x) {
   const k = x.kommentare || [];
   return `<div class="gruppen-titel">Kommentare</div>
@@ -896,22 +941,21 @@ function archivDetail(aid) {
   if (!e) return;
   const x = e.eintrag || {}, istA = e.art !== "termin";
   const aktiv = (istA ? S.daten.aufgaben : S.daten.termine).some((y) => y.id === e.ref);
-  const z = (l, w) => (w ? `<div class="feld"><span class="lbl">${l}</span><span class="wert">${w}</span></div>` : "");
   const tag = istA ? x.faellig : x.datum;
   const dlg = blattOeffnen(blattHtml(e.grund === "erledigt" ? "Erledigt" : "Archiviert", `
     <div class="feldgruppe">
-      ${z("Was", esc(x.titel || ""))}
-      ${z(e.grund === "erledigt" ? "Erledigt" : "Archiviert", esc(amText(e.am)) + (e.wer ? " · " + esc(e.wer) : ""))}
-      ${z(istA ? "Fällig war" : "Datum", tag ? `${wochentag(tag)} ${datumDe(tag)}${x.zeit ? ", " + esc(x.zeit) : ""}` : "")}
-      ${z("Wiederholung", x.rhythmus ? esc(rhythmusText(x.rhythmus)) : "")}
-      ${z("Person", esc(x.person || ""))}
-      ${z("Bereich", esc(x.bereich || ""))}
-      ${z("Ort", esc(x.ort || ""))}
-      ${z("Angelegt", x.angelegt ? esc(amText(x.angelegt)) + (x.von ? " · " + esc(x.von) : "") : "")}
-      ${e.zurueck ? z("Wiederhergestellt", esc(amText(e.zurueck.am)) + (e.zurueck.wer ? " · " + esc(e.zurueck.wer) : "")) : ""}
+      ${angabe("Was", esc(x.titel || ""))}
+      ${angabe(e.grund === "erledigt" ? "Erledigt" : "Archiviert", esc(amText(e.am)) + (e.wer ? " · " + esc(e.wer) : ""))}
+      ${angabe(istA ? "Fällig war" : "Datum", tag ? `${wochentag(tag)} ${datumDe(tag)}${x.zeit ? ", " + esc(x.zeit) : ""}` : "")}
+      ${angabe("Wiederholung", x.rhythmus ? esc(rhythmusText(x.rhythmus)) : "")}
+      ${angabe("Person", esc(x.person || ""))}
+      ${angabe("Bereich", esc(x.bereich || ""))}
+      ${angabe("Ort", esc(x.ort || ""))}
+      ${angabe("Angelegt", x.angelegt ? esc(amText(x.angelegt)) + (x.von ? " · " + esc(x.von) : "") : "")}
+      ${e.zurueck ? angabe("Wiederhergestellt", esc(amText(e.zurueck.am)) + (e.zurueck.wer ? " · " + esc(e.zurueck.wer) : "")) : ""}
     </div>
-    ${x.anleitung ? `<div class="gruppen-titel">Anleitung</div><div class="feldgruppe"><p class="ar-text">${esc(x.anleitung)}</p></div>` : ""}
-    ${x.notiz ? `<div class="gruppen-titel">Notiz</div><div class="feldgruppe"><p class="ar-text">${esc(x.notiz)}</p></div>` : ""}
+    ${langText("Anleitung", x.anleitung)}
+    ${langText("Notiz", x.notiz)}
     ${unterlagen(x).map((b, i) => bezugHtml(b, i)).join("")}
     ${ABLAGE.detailHtml(e)}
     ${(x.kommentare || []).length ? `<div class="gruppen-titel">Kommentare</div><div class="feldgruppe kommentare">${x.kommentare.map((c) => `<div class="kommentar"><span class="k-kopf">${esc(c.von || "?")} · ${esc(amText(c.am))}</span><span class="k-text">${esc(c.text)}</span></div>`).join("")}</div>` : ""}
@@ -1184,7 +1228,7 @@ function binde(main) {
   $("#k-heute", main)?.addEventListener("click", () => { A.tag = heute(); A.monat = A.tag.slice(0, 7); render(); });
   $$("[data-tag]", main).forEach((b) => b.addEventListener("click", () => { A.tag = b.dataset.tag; if (A.tag.slice(0, 7) !== A.monat) A.monat = A.tag.slice(0, 7); render(); }));
   $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin))));
-  $$("[data-aufgabe]", main).forEach((b) => b.addEventListener("click", () => aufgabeBlatt(S.daten.aufgaben.find((a) => a.id === b.dataset.aufgabe))));
+  $$("[data-aufgabe]", main).forEach((b) => b.addEventListener("click", () => aufgabeAnsicht(b.dataset.aufgabe)));
   $$("[data-archiv]", main).forEach((b) => b.addEventListener("click", () => archivDetail(b.dataset.archiv)));
   $("#a-archiv", main)?.addEventListener("click", archivBlatt);
   $("#m-archiv", main)?.addEventListener("click", archivBlatt);
