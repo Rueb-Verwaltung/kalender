@@ -349,8 +349,8 @@ function bezugBinden(el, liste) {
   // Abgelegte Datei (auch die E-Mail als .eml) geht vor dem Outlook-Link: der ändert sich beim Archivieren
   $$("[data-bezug]", el).forEach((k) => k.addEventListener("click", () => {
     const b = liste[+k.dataset.bezug];
-    if (b.id && window.RB_MEDIEN?.istMedium({ name: b.name || "" })) return RB_MEDIEN.zeigen([{ id: b.id, name: b.name }]);   // Fotos, Videos, Ton in der App (C118)
-    onedriveOeffnen(async () => (b.id ? webAdresse(b.id) : b.url || ""));
+    if (b.id) return ANZEIGE.oeffnen(b);   // in der App (C118 Fotos, Videos, Ton; C207 E-Mail, PDF, Text, Office)
+    onedriveOeffnen(async () => b.url || "");   // alte Einträge haben nur den Outlook-Link
   }));
 }
 function aufgabeZeile(a, opt) {
