@@ -151,6 +151,11 @@ async function vorschlaegeLesen() {
   return (await Promise.all(dateien.map(async (f) => {
     try {
       const j = await OD.listenJson(f);
+      // C204: Ergänzung einer bestehenden Aufgabe; eine neuere Fassung bleibt unberührt liegen
+      if (j?.format === ERGAENZEN.FORMAT) {
+        const e = Array.isArray(j.eintraege) && Number(j.version || 1) <= ERGAENZEN.VERSION ? j.eintraege.filter((x) => x && x.id && x.kennung) : [];
+        return { ...j, sofort: false, ergaenzen: true, datei: f.name, geaendert: f.lastModifiedDateTime || "", eintraege: e };
+      }
       if (!(j?.format === "rueb-vorschlag" && Array.isArray(j.eintraege))) return null;
       const v = { ...j, datei: f.name, geaendert: f.lastModifiedDateTime || "", eintraege: j.eintraege.filter((e) => e && (e.titel || e.sprache)) };
       // Sofort-Befehle, die länger als 24 h liegen, nicht mehr still übernehmen („morgen“ wäre falsch) – zur Prüfung zeigen
@@ -161,6 +166,52 @@ async function vorschlaegeLesen() {
       return v;
     } catch { return null; }
   }))).filter((v) => v && v.eintraege.length);
+}
+
+/* ---------- Bestehende Aufgabe ergänzen (C204, Format siehe ergaenzen.js) ----------
+   aufgabe.ergaenzt [kennung, …]: schon übernommene Ergänzungen (neues Feld). Damit wirkt jede genau einmal, auch wenn die
+   Eingangsdatei liegen bleibt oder zwei Handys gleichzeitig öffnen. */
+const traegt = (x, kennung) => Array.isArray(x?.ergaenzt) && x.ergaenzt.includes(kennung);
+// { art: "schon" } übernommen · { art: "bereit" } · { art: "offen", grund, text } geht nicht mehr ohne Entscheidung
+function ergaenzungStand(d, e) {
+  if (d.aufgaben.some((a) => traegt(a, e.kennung)) || (d.archiv || []).some((y) => traegt(y.eintrag, e.kennung))) return { art: "schon" };
+  const a = d.aufgaben.find((x) => x.id === e.id);
+  if (!a) {
+    const y = (d.archiv || []).filter((x) => x.ref === e.id).pop();
+    if (d.termine.some((t) => t.id === e.id)) return { art: "offen", grund: "termin", text: "ist inzwischen ein Termin" };
+    return { art: "offen", grund: "weg", alt: y?.eintrag, text: y ? `ist inzwischen ${y.grund === "erledigt" ? "erledigt" : "archiviert"} (${datumDe(String(y.am).slice(0, 10))}${y.wer ? ", " + y.wer : ""})` : "gibt es nicht mehr" };
+  }
+  if (a.erledigt) return { art: "offen", grund: "weg", alt: a, text: `ist inzwischen erledigt (${datumDe(String(a.erledigt).slice(0, 10))})` };
+  // Serie wurde seit der Auswahl abgehakt oder verschoben: Das alte neue Datum könnte sie zurückwerfen
+  if (a.rhythmus && ERGAENZEN.istDatum(e.datum) && (a.faellig || "") !== (e.bisher || "") && a.faellig !== e.datum)
+    return { art: "offen", grund: "serie", text: `wiederholt sich und steht inzwischen auf ${ERGAENZEN.lesbar(a.faellig)}` };
+  return { art: "bereit" };
+}
+const gleicheUnterlage = (b, c) => !!((b.id && b.id === c.id) || (b.url && b.url === c.url));
+// Im Mutator von speichern(…): Notiz anhängen, Datum nur wenn gewählt, Unterlagen dazu; alles andere bleibt
+function ergaenzungAnwenden(d, e, trotzdem = false) {
+  const stand = ergaenzungStand(d, e);
+  if (stand.art !== "bereit" && !(trotzdem && stand.grund === "serie")) return stand;
+  const a = d.aufgaben.find((x) => x.id === e.id), text = String(e.text || "").trim();
+  if (text) a.notiz = `${a.notiz ? a.notiz + (/\n$/.test(a.notiz) ? "" : "\n") : ""}${datumDe(ERGAENZEN.istDatum(e.am) ? e.am : heute())}: ${text}`;
+  if (ERGAENZEN.istDatum(e.datum)) a.faellig = e.datum;
+  unterlagenDazu(a, e.unterlagen);
+  a.ergaenzt = [...(Array.isArray(a.ergaenzt) ? a.ergaenzt : []), e.kennung];
+  return { art: "neu" };
+}
+function unterlagenDazu(a, liste) {
+  for (const b of Array.isArray(liste) ? liste : []) {
+    if (!b || typeof b !== "object" || !(b.id || b.url) || unterlagen(a).some((c) => gleicheUnterlage(b, c))) continue;
+    if (!a.bezug || typeof a.bezug !== "object") a.bezug = b;
+    else a.anlagen = [...(Array.isArray(a.anlagen) ? a.anlagen : []), b];
+  }
+}
+// Die Aufgabe war gerade im Bearbeiten-Fenster offen, als eine Ergänzung dazukam: Sichern darf sie nicht überschreiben
+function ergaenzungBehalten(alt, x, w, anlagen) {
+  if ((alt?.ergaenzt || []).length <= (x.ergaenzt || []).length) return { w, anlagen };
+  const vorher = x.notiz || "", jetzt = alt.notiz || "", dazu = (jetzt.startsWith(vorher) ? jetzt.slice(vorher.length) : jetzt).replace(/^\n+/, "");
+  const neu = unterlagen(alt).filter((b) => !unterlagen(x).some((c) => gleicheUnterlage(b, c)) && !anlagen.some((c) => gleicheUnterlage(b, c)));
+  return { w: { ...w, notiz: [w.notiz, dazu].filter(Boolean).join("\n"), datum: w.datum === (x.faellig || "") ? alt.faellig || "" : w.datum }, anlagen: [...anlagen, ...neu] };
 }
 
 /* ---------- Kennzeichnung: Farbe je Bereich, Kürzel je Person ---------- */

@@ -29,6 +29,15 @@ Code-Änderungen dürfen Inhalte (Aufgaben, Termine, Listen, Status) nie veränd
 - **Zurücknehmen:** „Letzten Import zurücknehmen“ entfernt nur, was dieser Import angelegt hat (`importiert`).
 - **Test:** `tests/kalender-import-c189-test.js` im Repo der Startseite.
 
+## Bestehende Aufgabe ergänzen (C204)
+
+Neuer Eintrag, Termin und das Büro (Mail, Scan, Nachhaken, Senden) können statt einer neuen eine offene Aufgabe ergänzen: Text mit Tagesdatum unten an die Notiz, auf Wunsch neues Datum, Unterlagen dazu ohne Doppel. Alles andere bleibt.
+
+- **Übergabe:** Das Büro liest `kalender-daten.json` nur und legt eine Datei `rueb-ergaenzung` in `Kalender App/Eingang` (Aufbau im Kopf von `ergaenzen.js`). Das eigene Format sorgt dafür, dass ältere Fassungen sie liegen lassen, statt eine neue Aufgabe anzulegen.
+- **Zuordnung** nur über die `id`. Das neue Feld `ergaenzt` (Kennungen an der Aufgabe) verhindert doppeltes Anwenden.
+- **Rückfrage als Karte**, wenn die Aufgabe inzwischen erledigt, archiviert oder weg ist oder eine Serie weitergelaufen ist.
+- `ergaenzen.js` ist in Kalender und Büro gleich, nur gemeinsam ändern. Test: `tests/aufgabe-ergaenzen-c204-test.js` im Repo der Startseite.
+
 ## Speicherort im OneDrive
 
 Alle App-Ordner liegen unter „Rüb-Verwaltung App“ (Unterordner Startseite, Kalender, Familie, Real Cash, Büro, Büro/Steuer, KI-Gedächtnis). Der Code nennt weiter die alten Pfade (z. B. „Kalender App/…“); `/ordner.js` lenkt sie um, sobald der neue Ordner existiert. Jeder Ordner wird einzeln geprüft, angelegt oder verschoben wird nichts. Test: `tests/ordner-test.js` im Repo der Startseite.
