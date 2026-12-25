@@ -68,3 +68,16 @@ Abgehakte Aufgaben legt die App lesbar im OneDrive ab: `<gewählter Ordner>/<Jah
 - **Nicht abgelegt:** Müll-Erinnerungen aus dem Abfallkalender, Termine und nur „Archiviertes“. E-Mails, die nur als Outlook-Link an der Aufgabe hängen, stehen als Link im PDF.
 - **Verschobener Ordner:** wird über die OneDrive-Kennung gefunden. Ist er gelöscht, meldet die App das und legt nichts neu an.
 - **Dateien:** `ablage.js` (Ablauf und neue Felder), `pdf.js` (PDF ohne Bibliothek), `ordnerbaum.js` (Baum wie im Büro). Test: `tests/aufgaben-ablage-c157-test.js` im Repo der Startseite.
+
+## Aufgabe lesen und bearbeiten (C206)
+
+Tippen auf eine Aufgabe (`[data-aufgabe]`) öffnet eine Leseansicht (`aufgabeAnsicht`): Angaben, Notiz, Anleitung, Unterlagen, Kommentare. Unten „Schließen“, „Bearbeiten“ (Formular wie bisher) und „Erledigt“ bzw. „Wieder öffnen“. Öffnen und Schließen speichert nichts. Termine, neue Einträge und die Sprachbefehle „verschieben“ und „löschen“ gehen weiter direkt ins Formular. Test: `tests/aufgabe-leseansicht-c206-test.js` im Repo der Startseite.
+
+## Unterlagen in der App ansehen (C207)
+
+„Öffnen“ zeigt Unterlagen einer Aufgabe im Vollbild in der App (Leseansicht, Formular, Archiv), ohne Download und ohne neues Fenster. Es wird nur gelesen.
+
+- **E-Mail (.eml):** Kopf, Text und Anlagen (`eml.js`). Der Text steht in einem abgeschotteten Rahmen: keine Skripte, nichts aus dem Internet. Anlagen öffnen sich ebenfalls in der App, „Zurück“ führt zur Mail.
+- **PDF:** alle Seiten mit Zoom über pdf.js (`lib/pdfjs`, 4.10.38, Apache-2.0), geladen erst beim ersten PDF. **Office:** OneDrive wandelt in PDF um. **Text:** direkt. **Fotos, Videos, Ton:** wie bisher `RB_MEDIEN`.
+- **Ausweg:** „OneDrive“ oben rechts; bei Fehlern und unbekannten Dateien groß in der Mitte. Alte Einträge nur mit Outlook-Link gehen weiter nach Outlook.
+- **Test:** `tests/unterlagen-c207-test.js` im Repo der Startseite.
