@@ -588,8 +588,10 @@ a.zeile { color: inherit; text-decoration: none; }
 .zuruf-zeile { flex-wrap: nowrap; }
 .zuruf-zeile .knopf { flex: 1; width: auto; margin: 0; }
 
-/* Rücksprung zur Startseite: Logo bleibt 26 px, Tippfläche 44 px */
-.logo-link { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -9px; flex: none; }
+/* Zurück ins Hauptmenü: gleiche ←-Taste wie in Chat und Medien (C213) */
+.logo-link { display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; margin: -7px 0; flex: none; border: 1px solid var(--linie); border-radius: 10px; background: var(--flaeche); color: var(--text); font-size: 18px; line-height: 1; text-decoration: none; }
+.logo-link:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+@media (hover: hover) { .logo-link:hover { border-color: var(--text-2); } }
 
 /* Wischen zum Abhaken (C18) */
 .a-zeile { touch-action: pan-y; }
