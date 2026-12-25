@@ -177,7 +177,7 @@ function kalenderTreffer() {
 function monatChips(liste, h) {
   const sortiert = [...liste].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
   const chip = (x) => {
-    if (x.art === "fest") return `<i class="kc kc-fest">${esc(x.f.titel)}</i>`;
+    if (x.art === "fest") return "";
     if (x.art === "ferien") return "";
     if (x.art !== "termin") return "";   // C126: Aufgaben nicht im Gitter, sie stehen getrennt in der Tagesübersicht
     return `<i class="kc" style="--pf:${eintragFlaeche(x.t)}">${esc(x.t.titel)}</i>`;
@@ -223,7 +223,7 @@ function kalenderAnsicht() {
     const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe" || x.art === "wv");
     const fest = liste.find((x) => x.art === "fest"), ferien = liste.find((x) => x.art === "ferien");
     zellen += `<button type="button" class="kt${ferien ? " ferien" : ""}${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}${ferien ? ", " + esc(ferien.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
-      <span class="kt-zahl">${+d.slice(8)}</span>
+      <span class="kt-zahl">${+d.slice(8)}</span>${fest ? STERN : ""}
       <span class="kt-chips">${monatChips(liste, h)}</span>
     </button>`;
   }
@@ -261,8 +261,9 @@ function kalenderAnsicht() {
 const tagZeile = (x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a);
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
 const zeitSchluessel = (x) => { if (x.art === "fest" || x.art === "ferien") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
+const STERN = `<svg class="stern" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>`;
 function festZeile(f) {
-  return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit"><i class="t-punkt fest" aria-hidden="true"></i>Feiertag</span>
+  return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit">${STERN}Feiertag</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>gesetzlich in Baden-Württemberg</span></span></span></span></li>`;
 }
 function ferienZeile(f) {
