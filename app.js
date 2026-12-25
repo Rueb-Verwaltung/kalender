@@ -300,7 +300,7 @@ function wvZeile(w) {
 }
 function terminZeile(t, start, mitDatum = false) {
   const zeit = (mitDatum ? `${wochentag(start)} ${start.slice(8, 10)}.${start.slice(5, 7)}.${start.slice(2, 4)} ` : "") + (t.zeit ? `${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""}` : mitDatum ? "" : "ganztägig");
-  return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}">
+  return `<li class="markiert" ${farbStil(t)}><button class="zeile" data-termin="${esc(t.id)}" data-start="${esc(start)}">
     <span class="z-zeit"><i class="t-punkt" aria-hidden="true"></i>${esc(zeit)}</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(t.titel)}</span>
     <span class="zeile-sub">${[t.ort, t.rhythmus && rhythmusText(t.rhythmus), t.ende && t.ende > t.datum && `bis ${datumDe(plusTage(start, (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5))}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${etiketten("Termin", t.bereich, t.person, t.titel, t)}</span></span>
@@ -605,9 +605,9 @@ function zuhoeren(feld, fertig, knopf) {
   r.onend = () => { zuhoeren.r = null; knopf?.classList.remove("an"); };
   try { r.start(); zuhoeren.r = r; knopf?.classList.add("an"); } catch { zuhoeren.r = null; }
 }
-const terminBlatt = (t) => eintragBlatt(t, false);
+const terminBlatt = (t, start) => eintragBlatt(t, false, null, start);
 const aufgabeBlatt = (a) => eintragBlatt(a, true);
-function eintragBlatt(x, istAufgabe = true, vorlage = null) {
+function eintragBlatt(x, istAufgabe = true, vorlage = null, start = "") {
   if (vorlage) x = null;   // C131: „Erneut anlegen“ aus dem Archiv – neuer Eintrag, vorausgefüllt
   const neu = !x;
   const tagVorschlag = aktuellerBereich() === "kalender" ? A.tag : "";
@@ -615,6 +615,8 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   const datum = istAufgabe ? x.faellig || (neu ? tagVorschlag : "") : x.datum;
   const mehrOffen = !!(x.ort || x.notiz || x.ende || (x.erinnern != null && x.erinnern !== ""));
   const dlg = blattOeffnen(blattHtml(vorlage ? "Erneut anlegen" : neu ? "Neuer Eintrag" : istAufgabe ? "Aufgabe" : "Termin", `
+    ${neu && !vorlage ? `<div id="e-ergaenzen">${ERGAENZEN.schalterHtml("Neuer Eintrag")}${ERGAENZEN.feldHtml()}</div>` : ""}
+    <div id="e-neu-felder">
     ${neu && !vorlage ? `<div class="schnell">
       <input id="e-schnell" placeholder="Sagen oder schreiben: „Morgen 10 Uhr Zahnarzt für Jana“" autocomplete="off" enterkeyhint="done">
       ${SPRACHE ? `<button type="button" class="mikro" id="e-mikro" aria-label="Sprechen">${MIKRO_SVG}</button>` : ""}
@@ -647,8 +649,10 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       <div class="feld block"><label for="e-anleitung">Was ist wo und wie zu tun?</label><textarea id="e-anleitung" rows="5" placeholder="z. B. 1. Unterlagen aus Ordner … holen&#10;2. Formular … ausfüllen&#10;3. Ablage unter …">${esc(x.anleitung || "")}</textarea></div>
     </details>${bereichListe()}
     ${x.erledigt ? `<p class="vorschau">Erledigt am ${datumDe(x.erledigt)}.</p>` : ""}
+    </div>
     <div id="e-unterlagen"></div>
     <button type="button" class="knopf anlage-neu" id="e-anlage">Datei oder E-Mail anhängen</button><input type="file" id="e-anlage-datei" multiple hidden>
+    ${!neu && !istAufgabe ? `<button type="button" class="knopf anlage-neu" id="e-zur-aufgabe">Bestehende Aufgabe ergänzen</button>` : ""}
     <details class="feldgruppe mehr-angaben" id="e-ablage-feld" ${x.ablageOrdner?.id ? "open" : ""}><summary>Ablage nach dem Abhaken</summary>
       ${feld("e-ablage", "Eigener Ordner (leer = wie unter Mehr)", x.ablageOrdner?.id ? x.ablageOrdner.ordner : "", `placeholder="${esc(ABLAGE.einstellung()?.id ? ABLAGE.einstellung().ordner : "noch kein Ordner gewählt")}"`)}
     </details>
@@ -656,7 +660,7 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     ${!neu && istAufgabe ? verlaufHtml(x.id) : ""}`,
     `${neu ? `<button type="button" class="knopf" data-zu>Abbrechen</button>` : `<button type="button" class="knopf" id="e-loeschen">Archivieren</button>`}
      ${!neu && istAufgabe ? `<button type="button" class="knopf" id="e-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>` : ""}
-     <button type="submit" class="knopf primaer">Sichern</button>`, "eform"));
+     <button type="submit" class="knopf primaer" id="e-sichern">Sichern</button>`, "eform"));
   rhythmusBinden(dlg);
   if (!neu) kommentarBinden(dlg, x, istAufgabe);
   // Unterlagen (C157): beliebig viele; neue Dateien werden erst beim Sichern hochgeladen, ✕ löst nur die Verbindung
@@ -682,6 +686,14 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
     while (neueDateien.length) { anlagen.push(await ABLAGE.hochladen(neueDateien[0])); neueDateien.shift(); }
     return true;
   };
+  // C204: statt eines neuen Eintrags eine bestehende Aufgabe ergänzen; schon Eingegebenes und Dateien gehen mit
+  const erg = neu && !vorlage ? ERGAENZEN.binden($("#e-ergaenzen", dlg), {
+    laden: async () => offeneAufgaben(), gezeichnet: () => deutscheAnzeige(dlg),
+    suche: () => ({ stark: `${$("#e-titel", dlg).value} ${$("#e-schnell", dlg)?.value || ""}` }),
+    text: () => [$("#e-titel", dlg).value.trim(), $("#e-notiz", dlg).value.trim()].filter(Boolean).join("\n"),
+    geaendert: (an) => { $("#e-neu-felder", dlg).hidden = an; $("#e-ablage-feld", dlg).hidden = an; $("#e-sichern", dlg).textContent = an ? "Ergänzen" : "Sichern"; },
+  }) : null;
+  $("#e-zur-aufgabe", dlg)?.addEventListener("click", () => terminZurAufgabe(x, start));
   const sperren = (an) => $$(".blatt-leiste button", dlg).forEach((k) => { k.disabled = an; });
   const haken = $("#e-haken", dlg);
   let hakenGesetzt = !neu || !!vorlage;
@@ -741,9 +753,10 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   // In die passende Liste schreiben; beim Umschalten wandert der Eintrag mit gleicher ID
   const ablegen = (d, w) => {
     const alt = neu ? null : (istAufgabe ? d.aufgaben : d.termine).find((y) => y.id === x.id);
-    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.kommentare ? { kommentare: alt.kommentare } : {}) };
+    let anl = anlagen; ({ w, anlagen: anl } = ergaenzungBehalten(alt, x, w, anl));
+    const basis = { id: alt?.id || uid(), angelegt: alt?.angelegt || new Date().toISOString(), von: alt?.von ?? wer(), ...(alt?.kommentare ? { kommentare: alt.kommentare } : {}), ...(alt?.ergaenzt ? { ergaenzt: alt.ergaenzt } : {}) };
     // „bezug“ bleibt die erste Unterlage (ältere Versionen, Excel), weitere stehen in „anlagen“
-    const dazu = { bezug: anlagen[0], anlagen: anlagen.slice(1), ablageOrdner };
+    const dazu = { bezug: anl[0], anlagen: anl.slice(1), ablageOrdner };
     const unterlagenIn = (y) => { for (const [k, v] of Object.entries(dazu)) { if (v && (!Array.isArray(v) || v.length)) y[k] = v; else delete y[k]; } return y; };
     const gemeinsam = { titel: w.titel, zeit: w.zeit, zeitEnde: w.zeitEnde, ort: w.ort, person: w.person, bereich: w.bereich, notiz: w.notiz, anleitung: w.anleitung, rhythmus: w.rhythmus, erinnern: w.erinnern };
     if (alt && istAufgabe === w.mitHaken) {
@@ -783,6 +796,14 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
   });
   $("#eform").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (erg?.aktiv()) {
+      const r = erg.lesen(); if (!r) return;
+      if (!r.text && !r.datum && !neueDateien.length && !anlagen.length) { status("Bitte Text, neues Datum oder eine Datei angeben.", true); $(".eg-text", dlg)?.focus(); return; }
+      sperren(true);
+      try { if (await vorbereiten()) { await aufgabeErgaenzen(r, anlagen); dlg.close(); render(); } }
+      catch (err) { fehler(err); if (err.neuWaehlen) erg.laden(); } finally { sperren(false); }
+      return;
+    }
     const w = werte(), f = pruefen(w);
     if (f) { pflichtFehlt(f); return; }
     sperren(true);
@@ -799,6 +820,32 @@ function eintragBlatt(x, istAufgabe = true, vorlage = null) {
       status(w.mitHaken ? "Gesichert · bleibt, bis abgehakt" : "Gesichert");
       render();
     } catch (err) { fehler(err); } finally { sperren(false); }
+  });
+}
+// C204: Ergänzung aus dem Kalender selbst, sofort gespeichert. Ist die Aufgabe inzwischen weg, wird neu gewählt
+async function aufgabeErgaenzen(r, dazu) {
+  const e = ERGAENZEN.eintrag(r, { unterlagen: dazu });
+  const stand = await speichern((d) => ergaenzungAnwenden(d, e));
+  if (stand.art === "offen") throw Object.assign(new Error(`„${r.titel}“ ${stand.text}. Bitte neu wählen.`), { neuWaehlen: true });
+  if (r.datum && aktuellerBereich() === "kalender") { A.tag = r.datum; A.monat = r.datum.slice(0, 7); }
+  status(`„${r.titel}“ ergänzt${r.datum ? ` · fällig ${ERGAENZEN.lesbar(r.datum)}` : ""}`);
+}
+// Aus einem Termin: Bezeichnung, Tag und Unterlagen gehen an die Aufgabe, der Termin bleibt unverändert
+function terminZurAufgabe(t, start) {
+  const tag = start || t.datum, tage = t.ende && t.ende > t.datum ? (zuDatum(t.ende) - zuDatum(t.datum)) / 864e5 : 0;
+  const wann = `${ERGAENZEN.lesbar(tag)}${tage ? ` bis ${ERGAENZEN.lesbar(plusTage(tag, tage))}` : ""}${t.zeit ? `, ${t.zeit}${t.zeitEnde ? "–" + t.zeitEnde : ""} Uhr` : ""}`;
+  const n = unterlagen(t).length;
+  const dlg = blattOeffnen(blattHtml("Aufgabe ergänzen", `<p class="vorschau" style="margin:0 4px 10px">Aus dem Termin „${esc(t.titel)}“${n ? ` mit ${n === 1 ? "1 Unterlage" : n + " Unterlagen"}` : ""}. Der Termin bleibt unverändert.</p>
+    <div class="feldgruppe" id="ta-feld">${ERGAENZEN.feldHtml()}</div>`,
+    `<button type="button" class="knopf" data-zu>Abbrechen</button><button type="submit" class="knopf primaer">Ergänzen</button>`, "taform"), { dlg: $("#dlg2") });
+  const erg = ERGAENZEN.binden($("#ta-feld", dlg), { immer: true, laden: async () => offeneAufgaben(), gezeichnet: () => deutscheAnzeige(dlg),
+    suche: () => ({ stark: t.titel, schwach: `${t.notiz || ""} ${t.ort || ""} ${t.bereich || ""}` }), text: () => `Termin „${t.titel}“ am ${wann}${t.ort ? `, ${t.ort}` : ""}` });
+  $("#taform", dlg).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = erg.lesen(); if (!r) return;
+    if (!r.text && !r.datum && !n) { status("Bitte Text oder neues Datum angeben.", true); return; }
+    const knopf = $("button[type=submit]", dlg); knopf.disabled = true;
+    try { await aufgabeErgaenzen(r, unterlagen(t)); dlg.close(); render(); } catch (err) { fehler(err); if (err.neuWaehlen) erg.laden(); } finally { knopf.disabled = false; }
   });
 }
 function kommentarHtml(x) {
@@ -1102,11 +1149,46 @@ async function abfallImOrdner() {
 /* ---------- Vorschläge (Post → Aufgabe, Claude) ---------- */
 const kurzDatum = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : "");
 function vorschlagKarten() {
-  return (S.vorschlaege || []).map((v) => `<div class="karte vorschlag">
+  return ergaenzungKarten() + (S.vorschlaege || []).filter((v) => !v.ergaenzen).map((v) => `<div class="karte vorschlag">
     <div class="karte-kopf"><h2>Vorschlag${v.von ? " von " + esc(v.von) : ""}</h2><span class="neben">${v.eintraege.length}</span></div>
     ${v.titel ? `<p class="hinweis" style="margin:0 0 8px">${esc(v.titel)}</p>` : ""}
     <ul class="vorschau-liste">${v.eintraege.slice(0, 8).map((e) => `<li>${esc(e.titel || e.sprache)}${e.datum ? ` · ${kurzDatum(e.datum)}` : ""}${e.zeit ? ` ${esc(e.zeit)}` : ""}${e.person ? ` · ${esc(e.person)}` : ""}</li>`).join("")}</ul>
     <div class="knopf-reihe"><button type="button" class="knopf" data-vs-weg="${esc(v.datei)}">Verwerfen</button><button type="button" class="knopf primaer" data-vs-ok="${esc(v.datei)}">Übernehmen</button></div></div>`).join("");
+}
+/* C204: Ergänzungen aus dem Büro. Was passt, wird ohne Rückfrage übernommen; ist die Aufgabe inzwischen erledigt, archiviert
+   oder weg, bleibt die Datei liegen und die Karte fragt nach. Nichts verschwindet still. */
+const ergaenzungOffen = (v) => v.eintraege.map((e) => ({ e, stand: ergaenzungStand(S.daten, e) })).filter((x) => x.stand.art === "offen");
+function ergaenzungKarten() {
+  return (S.vorschlaege || []).filter((v) => v.ergaenzen).map((v) => {
+    const offen = ergaenzungOffen(v); if (!offen.length) return "";
+    const serie = offen.every((x) => x.stand.grund === "serie");
+    return `<div class="karte vorschlag"><div class="karte-kopf"><h2>Ergänzung${v.von ? " aus " + esc(v.von) : ""} prüfen</h2></div>
+    ${offen.map(({ e, stand }) => `<p class="eg-karte"><b>„${esc(e.titel || "Aufgabe")}“ ${esc(stand.text)}.</b></p>
+    <ul class="vorschau-liste">${e.text ? `<li>${esc(e.text)}</li>` : ""}${e.datum ? `<li>Neues Datum: ${ERGAENZEN.lesbar(e.datum)}</li>` : ""}${(e.unterlagen || []).map((b) => `<li>${b.art === "mail" ? "E-Mail" : "Datei"}: ${esc(b.name || b.titel || "")}</li>`).join("")}</ul>`).join("")}
+    ${serie ? `<button type="button" class="knopf" data-eg-trotzdem="${esc(v.datei)}">Trotzdem ergänzen, Serie verschieben</button>` : ""}
+    <div class="knopf-reihe"><button type="button" class="knopf" data-vs-weg="${esc(v.datei)}">Verwerfen</button><button type="button" class="knopf primaer" data-eg-neu="${esc(v.datei)}">Als neue Aufgabe</button></div></div>`;
+  }).join("");
+}
+async function ergaenzungUebernehmen(datei, art = "") {
+  const v = (S.vorschlaege || []).find((x) => x.datei === datei);
+  if (!v) return;
+  const n = v.eintraege.filter((e) => ergaenzungStand(S.daten, e).art === "bereit").length;
+  if (n || art) {
+    const erg = await speichern((d) => v.eintraege.map((e) => {
+      const stand = ergaenzungAnwenden(d, e, art === "trotzdem");
+      if (art !== "neu" || stand.art !== "offen") return stand.art;
+      const a = { id: uid(), angelegt: new Date().toISOString(), von: v.von || wer(), titel: e.titel || "Aufgabe", faellig: e.datum || "", zeit: "", zeitEnde: "", ort: "", person: stand.alt?.person || "", bereich: stand.alt?.bereich || "",
+        notiz: String(e.text || ""), rhythmus: null, erinnern: null, erledigt: null, ergaenzt: [e.kennung] };
+      unterlagenDazu(a, e.unterlagen);
+      d.aufgaben.push(a); return "angelegt";
+    }));
+    const namen = v.eintraege.filter((_, i) => erg[i] === "neu").map((e) => `„${e.titel}“`);
+    if (erg.includes("angelegt")) status("Als neue Aufgabe angelegt"); else if (namen.length) status(`${namen.join(", ")} ergänzt`);
+  }
+  // Löschen erst, wenn alles sicher im OneDrive steht; bleibt die Datei liegen, verhindert die Kennung ein zweites Anwenden
+  if (S.offline || !v.eintraege.length || v.eintraege.some((e) => ergaenzungStand(S.daten, e).art !== "schon")) return;
+  await OD.loeschen(`${CFG.eingang}/${datei}`).catch((e) => console.warn("Eingang aufräumen", e));
+  S.vorschlaege = (S.vorschlaege || []).filter((x) => x.datei !== datei);
 }
 async function vorschlagErledigen(datei, uebernehmen) {
   const v = (S.vorschlaege || []).find((x) => x.datei === datei);
@@ -1190,9 +1272,11 @@ function auftragAusfuehren() {
 }
 document.addEventListener("rb-auftrag", () => setTimeout(auftragAusfuehren, 50));
 async function sofortAnwenden() {
-  const liste = (S.vorschlaege || []).filter((v) => v.sofort);
+  // Ergänzungen und Abhaken in der Reihenfolge, in der sie entstanden sind
+  const liste = (S.vorschlaege || []).filter((v) => v.sofort || v.ergaenzen).sort((a, b) => String(a.geaendert || "").localeCompare(String(b.geaendert || "")));
   for (const v of liste) {
     try {
+      if (v.ergaenzen) { await ergaenzungUebernehmen(v.datei); continue; }
       if (v.sammlung === "abhaken") {
         for (const e of v.eintraege) {
           const a = (e.id && offeneAufgaben().find((x) => x.id === e.id)) || passendeAufgabe(e.titel);
@@ -1217,6 +1301,10 @@ async function sofortAnwenden() {
 function binde(main) {
   $$("[data-vs-ok]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsOk, true)));
   $$("[data-vs-weg]", main).forEach((b) => b.addEventListener("click", () => vorschlagErledigen(b.dataset.vsWeg, false)));
+  for (const [art, wahl] of [["neu", "[data-eg-neu]"], ["trotzdem", "[data-eg-trotzdem]"]]) $$(wahl, main).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await ergaenzungUebernehmen(art === "neu" ? b.dataset.egNeu : b.dataset.egTrotzdem, art); render(); } catch (e) { fehler(e); b.disabled = false; }
+  }));
   $("#f-bereich", main)?.addEventListener("change", (e) => { A.bereich = e.target.value; render(); });
   $$("[data-wen]", main).forEach((b) => b.addEventListener("click", () => { A.wen = b.dataset.wen; LS.set("wen", A.wen); render(); }));
   $("#zuruf-neu", main)?.addEventListener("click", zurufOeffnen);
@@ -1229,7 +1317,7 @@ function binde(main) {
   $("#w-vor", main)?.addEventListener("click", () => { A.tag = plusTage(A.tag, 7); A.monat = A.tag.slice(0, 7); render(); });
   $("#k-heute", main)?.addEventListener("click", () => { A.tag = heute(); A.monat = A.tag.slice(0, 7); render(); });
   $$("[data-tag]", main).forEach((b) => b.addEventListener("click", () => { A.tag = b.dataset.tag; if (A.tag.slice(0, 7) !== A.monat) A.monat = A.tag.slice(0, 7); render(); }));
-  $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin))));
+  $$("[data-termin]", main).forEach((b) => b.addEventListener("click", () => terminBlatt(S.daten.termine.find((t) => t.id === b.dataset.termin), b.dataset.start)));
   $$("[data-aufgabe]", main).forEach((b) => b.addEventListener("click", () => aufgabeAnsicht(b.dataset.aufgabe)));
   $$("[data-archiv]", main).forEach((b) => b.addEventListener("click", () => archivDetail(b.dataset.archiv)));
   $("#a-archiv", main)?.addEventListener("click", archivBlatt);
