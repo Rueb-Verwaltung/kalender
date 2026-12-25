@@ -1273,7 +1273,8 @@ function status(t, istFehler = false, aktion = null) {
   el.innerHTML = esc(t) + (aktion ? `<button type="button" class="meldung-aktion">${esc(aktion.label)}</button>` : "");
   el.classList.toggle("fehler", istFehler); el.classList.toggle("mit-aktion", !!aktion); el.classList.add("an");
   if (aktion) el.querySelector(".meldung-aktion").addEventListener("click", () => { el.classList.remove("an"); aktion.fn(); });
-  clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove("an"), istFehler || aktion ? 6000 : 2800);
+  clearTimeout(status.t);
+  if (window.RB_MELDUNG) RB_MELDUNG.unten(el, t, istFehler, !!aktion); else status.t = setTimeout(() => el.classList.remove("an"), istFehler || aktion ? 6000 : 2800);
 }
 function fehler(e) {
   console.error(e);
