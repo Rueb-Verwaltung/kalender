@@ -465,7 +465,6 @@ a.zeile { color: inherit; text-decoration: none; }
 .kc-aufgabe.ueber { color: var(--marke); }
 .kc-fest { background: var(--text); color: var(--grund); font-weight: 600; }
 .kc-mehr { background: transparent; color: var(--text); padding: 0 2px; }
-.kt.fremd .kc { opacity: .8; }
 .kt.fremd { color: var(--text-2); }
 .kt-zahl { width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; font-size: 15px; }
 .kt.heute .kt-zahl { box-shadow: inset 0 0 0 1.5px var(--text); font-weight: 600; }
