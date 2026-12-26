@@ -69,6 +69,10 @@ Abgehakte Aufgaben legt die App lesbar im OneDrive ab: `<gewählter Ordner>/<Jah
 - **Verschobener Ordner:** wird über die OneDrive-Kennung gefunden. Ist er gelöscht, meldet die App das und legt nichts neu an.
 - **Dateien:** `ablage.js` (Ablauf und neue Felder), `pdf.js` (PDF ohne Bibliothek), `ordnerbaum.js` (Baum wie im Büro). Test: `tests/aufgaben-ablage-c157-test.js` im Repo der Startseite.
 
+## Gemeinsame Rechenregeln (C221)
+
+`tagesdaten.js` enthält Datum, Wiederholung, Feiertage, Ferien, Personen- und Kinderfarben, Erinnerungszeit und die Übersicht (Format „rueb-cockpit“). Kalender, Startseite und Vorlesen benutzen dieselbe Datei. Regeln nur dort ändern und `?v=` hochzählen in `index.html`, in der `index.html` der Startseite und in `sprachbefehl.js` (`DIREKT`). `kalender.json` wird weiter geschrieben.
+
 ## Aufgabe lesen und bearbeiten (C206)
 
 Tippen auf eine Aufgabe (`[data-aufgabe]`) öffnet eine Leseansicht (`aufgabeAnsicht`): Angaben, Notiz, Anleitung, Unterlagen, Kommentare. Unten „Schließen“, „Bearbeiten“ (Formular wie bisher) und „Erledigt“ bzw. „Wieder öffnen“. Öffnen und Schließen speichert nichts. Termine, neue Einträge und die Sprachbefehle „verschieben“ und „löschen“ gehen weiter direkt ins Formular. Test: `tests/aufgabe-leseansicht-c206-test.js` im Repo der Startseite.
