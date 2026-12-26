@@ -16,7 +16,7 @@ const ICON = {
 };
 const ic = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const BEREICHE = [["kalender", "Kalender"], ["aufgaben", "Aufgaben"], ["mehr", "Mehr"]];
-const aktuellerBereich = () => { const h = location.hash.slice(1); return BEREICHE.some(([x]) => x === h) ? h : "kalender"; };
+const aktuellerBereich = () => { const h = location.hash.slice(1); if (h.startsWith("aufgabe=")) return "aufgaben"; return BEREICHE.some(([x]) => x === h) ? h : "kalender"; };
 const konto = () => LS.get("konto", null);
 // Gemeinsames Microsoft-Konto: wer am Gerät sitzt, wird einmal pro Gerät gewählt (für „von“, Kommentare, Meldungen)
 const ICH = ["Peter", "Jana"];
@@ -1430,6 +1430,17 @@ async function neuLaden() {
   try { await laden(); render(); KONTO.bald(); await sofortAnwenden(); ABLAGE.bald(); }
   catch (e) { if (e instanceof NichtAngemeldet) zeigeLogin(); else fehler(e); }
 }
+// Direkter Weg zu einer Aufgabe (#aufgabe=<id>, von „Heute“, Suche und Mitteilungen): Liste und darüber die Leseansicht.
+// Aus dem Gerätespeicher heraus nur, wenn sie dort schon steht; gemeldet wird eine fehlende erst nach dem Laden.
+function aufgabeAusAdresse(geladen = true) {
+  const m = location.hash.match(/^#aufgabe=(.+)$/);
+  if (!m || !S.daten || blattOffen()) return;
+  let id = m[1];
+  try { id = decodeURIComponent(id); } catch { /* unverändert suchen */ }
+  if (!geladen && !S.daten.aufgaben.some((a) => a.id === id)) return;
+  history.replaceState(null, "", "#aufgaben");
+  aufgabeAnsicht(id);
+}
 async function start() {
   $("#stand").textContent = "Laden …";
   try {
@@ -1438,12 +1449,13 @@ async function start() {
     OFFLINE.beobachten();
     const abdruck = () => JSON.stringify([S.daten, S.vorschlaege || [], S.wv || [], !!S.offline]);
     const sofort = location.hash !== "#sprechen" && ausSpeicher(), vorher = sofort && abdruck();
-    if (sofort) { render(); $("#stand").textContent = "Aktualisiere …"; }
+    if (sofort) { render(); aufgabeAusAdresse(false); $("#stand").textContent = "Aktualisiere …"; }
     await ladenStarten();
     if (sofort && abdruck() === vorher) standAktuell();   // nichts Neues: Ansicht und Scrollstand bleiben
     else if (location.hash === "#sprechen") { history.replaceState(null, "", "#kalender"); render(); blattAutoSprechen = true; eintragBlatt(null, true); }
     else render();
     if (!wer()) ichWaehlen();
+    else aufgabeAusAdresse();
     sofortAnwenden().finally(() => ABLAGE.bald(3000));
     auftragAusfuehren();
     ferienLaden();
@@ -1461,7 +1473,7 @@ async function start() {
     else zeigeLogin("Fehler: " + (e.message || e));
   }
 }
-addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { render(); scrollTo(0, 0); aufgabeAusAdresse(); });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && S.daten && !blattOffen() && Date.now() - S.geladenUm > 60 * 1000) neuLaden();
 });
