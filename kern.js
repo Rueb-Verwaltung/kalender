@@ -579,7 +579,7 @@ const erinnerungArt = (e) => "erinnerung." + (e.art === "aufgabe" ? (e.bereich =
 function pushPlan(c = cockpitDaten()) {
   const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung, beginn: beginnIso(e), art: erinnerungArt(e),
     titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
-    an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" }));
+    an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" + (e.art === "aufgabe" ? "#aufgabe=" + encodeURIComponent(e.id) : "") }));
   return plan.concat(gebPush());
 }
 /* Geburtstage der nächsten 3 Wochen: je gewählter Vorlauf eine Mitteilung um 9 Uhr an beide */

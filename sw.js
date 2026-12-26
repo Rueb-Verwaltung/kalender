@@ -1,6 +1,6 @@
 // App-Dateien: siehe /sw-schnell.js.
 // OneDrive-Inhalte und Anmeldung werden NIE zwischengespeichert (andere Herkunft).
-const CACHE = "kalender-v83";
+const CACHE = "kalender-v85";
 importScripts("/sw-schnell.js");   // C196: sofort aus dem Speicher, Neues über ?v=
 importScripts("/laden.js?v=1");   // C208: Video und Musik aus dem OneDrive in Teilstücken, nie zwischengespeichert
 const DATEIEN = ["./", "index.html", "app.css", "config.js", "nachholen.js", "speicher.js", "ergaenzen.js", "kern.js", "excel-abgleich.js", "import-ics.js", "ordnerbaum.js", "pdf.js", "ablage.js", "uhrzeit.js", "kontostand.js", "eml.js", "anzeige.js", "app.js", "lib/jszip.min.js", "fonts/barlow-400.woff2", "fonts/barlow-500.woff2", "fonts/barlow-600.woff2", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.png"];
