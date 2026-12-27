@@ -221,9 +221,9 @@ function kalenderAnsicht() {
   for (let i = 0; i < 42; i++) {
     const d = plusTage(start, i), liste = e.get(d) || [];
     const termine = liste.filter((x) => x.art === "termin"), aufg = liste.filter((x) => x.art === "aufgabe" || x.art === "wv");
-    const fest = liste.find((x) => x.art === "fest"), ferien = liste.find((x) => x.art === "ferien");
-    zellen += `<button type="button" class="kt${ferien ? " ferien" : ""}${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}${ferien ? ", " + esc(ferien.f.titel) : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
-      <span class="kt-zahl">${+d.slice(8)}</span>${fest ? STERN : ""}
+    const fest = liste.find((x) => x.art === "fest"), ferien = liste.find((x) => x.art === "ferien"), geb = termine.some((x) => istGeburtstag(x.t));
+    zellen += `<button type="button" class="kt${ferien ? " ferien" : ""}${d.slice(0, 7) !== A.monat ? " fremd" : ""}${d === h ? " heute" : ""}${d === A.tag ? " gewaehlt" : ""}" data-tag="${d}" aria-label="${datumDe(d)}${fest ? ", " + esc(fest.f.titel) : ""}${ferien ? ", " + esc(ferien.f.titel) : ""}${geb ? ", Geburtstag" : ""}: ${termine.length} Termine, ${aufg.length} Aufgaben">
+      <span class="kt-zahl">${+d.slice(8)}</span>${geb ? TORTE : ""}${fest ? STERN : ""}
       <span class="kt-chips">${monatChips(liste, h)}</span>
     </button>`;
   }
@@ -262,6 +262,8 @@ const tagZeile = (x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art =
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
 const zeitSchluessel = (x) => { if (x.art === "fest" || x.art === "ferien") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
 const STERN = `<svg class="stern" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>`;
+// Geburtstagstorte mit drei Kerzen, oben links in der Monatszelle
+const TORTE = `<svg class="torte" viewBox="0 0 24 24" aria-hidden="true"><path class="flamme" d="M5 0c1.6 2 2 2.9 2 3.8a2 2 0 0 1-4 0c0-.9.4-1.8 2-3.8zM12 0c1.6 2 2 2.9 2 3.8a2 2 0 0 1-4 0c0-.9.4-1.8 2-3.8zM19 0c1.6 2 2 2.9 2 3.8a2 2 0 0 1-4 0c0-.9.4-1.8 2-3.8z"/><path class="kerze" d="M4 7h2v5H4zM11 7h2v5h-2zM18 7h2v5h-2z"/><path d="M3 12h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path class="guss" d="M1 16.5c1.8 0 1.8 2 3.7 2s1.8-2 3.6-2 1.9 2 3.7 2 1.8-2 3.7-2 1.8 2 3.6 2 1.9-2 3.7-2"/></svg>`;
 function festZeile(f) {
   return `<li class="fest-zeile"><span class="zeile"><span class="z-zeit">${STERN}Feiertag</span>
     <span class="zeile-haupt"><span class="zeile-titel">${esc(f.titel)}</span><span class="zeile-sub"><span>gesetzlich in Baden-Württemberg</span></span></span></span></li>`;
