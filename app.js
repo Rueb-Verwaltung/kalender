@@ -74,6 +74,14 @@ const amText = (iso) => { const t = new Date(iso); return isNaN(t) ? String(iso 
 const passtFilter = (x) => (!A.bereich || x.bereich === A.bereich)
   && (!A.suche || `${x.titel} ${x.notiz} ${x.bereich}`.toLowerCase().includes(A.suche.toLowerCase()));
 const alleBereiche = () => { const def = definierteBereiche().map((b) => b.name); return [...def, ...[...new Set([...S.daten.aufgaben, ...S.daten.termine].map((x) => x.bereich).filter(Boolean))].filter((b) => !def.includes(b)).sort((a, b) => a.localeCompare(b, "de"))]; };
+// Künftige Wiederholungen einer Aufgabe, nur Anzeige: ab dem Tag, auf den das Abhaken heute springen würde
+function vorschauTage(a, von, bis) {
+  const aus = [], r = a.rhythmus, ende = r?.bis && r.bis < bis ? r.bis : bis;
+  let d = naechsteFaelligkeit(a), i = 0;
+  const tag = d ? r.tag || +a.faellig.slice(8, 10) : 0;
+  while (d && d <= ende && i++ < 5000) { if (d >= von && !r.ohne?.includes(d)) aus.push(d); d = naechstes(d, r, tag); }
+  return aus;
+}
 function eintraegeVon(von, bis) {
   const m = new Map(), dazu = (iso, e) => { if (!m.has(iso)) m.set(iso, []); m.get(iso).push(e); };
   for (const t of S.daten.termine.filter(passtFilter)) {
@@ -81,6 +89,7 @@ function eintraegeVon(von, bis) {
   }
   for (const a of offeneAufgaben().filter((x) => x.faellig && passtFilter(x))) {
     if (a.faellig >= von && a.faellig <= bis) dazu(a.faellig, { art: "aufgabe", a });
+    for (const d of vorschauTage(a, von, bis)) dazu(d, { art: "vorschau", a, datum: d });
   }
   if (!A.bereich && !A.suche) for (const f of feiertageZwischen(von, bis)) dazu(f.datum, { art: "fest", f });
   if (!A.bereich && !A.suche) for (const f of ferienZwischen(von, bis)) dazu(f.datum, { art: "ferien", f });
@@ -143,8 +152,8 @@ function viewWoche() {
   let tage = "";
   for (let i = 0; i < 7; i++) {
     const d = plusTage(start, i), l = [...(e.get(d) || [])].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
-    tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.length || ""}</span></div>${KONTO.zeile(d)}
-      ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
+    tage += `<div class="karte woche-tag${d === h ? " heute" : ""}"><div class="karte-kopf"><h2>${wochentag(d)}, ${datumDe(d)}${d === h ? " · heute" : ""}</h2><span class="neben">${l.filter((x) => x.art !== "vorschau").length || ""}</span></div>${KONTO.zeile(d)}
+      ${l.length ? `<ul class="liste">${l.map((x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : x.art === "vorschau" ? vorschauZeile(x.a, x.datum) : aufgabeZeile(x.a)).join("")}</ul>` : `<p class="leer">–</p>`}</div>`;
   }
   return `<div class="karte kal"><div class="kal-kopf">
       <h2>KW ${kw} · ${datumDe(start).slice(0, 6)}–${datumDe(ende)}</h2></div>
@@ -232,7 +241,7 @@ function kalenderAnsicht() {
   const wvUeber = A.tag === h ? (S.wv || []).filter((w) => w.datum < h && passtFilter(w)) : [];
   const imMonat = [...e.values()].flat().map((x) => x.t).filter(Boolean);
   const tagSortiert = [...tagListe].sort((p, q) => zeitSchluessel(p).localeCompare(zeitSchluessel(q)));
-  const tagTermine = tagSortiert.filter((x) => ["termin", "fest", "ferien"].includes(x.art)), tagAufgaben = tagSortiert.filter((x) => x.art === "aufgabe" || x.art === "wv");
+  const tagTermine = tagSortiert.filter((x) => ["termin", "fest", "ferien"].includes(x.art)), tagAufgaben = tagSortiert.filter((x) => x.art === "aufgabe" || x.art === "wv"), tagVorschau = tagSortiert.filter((x) => x.art === "vorschau");
   return `<div class="karte kal">
     <div class="kal-oben"><h2 class="kal-titel">${MONATE[m - 1]} ${j}</h2>${KONTO.kopf(A.tag, A.monat)}</div>
     <div class="kal-wt">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<span>${w}</span>`).join("")}</div>
@@ -252,13 +261,13 @@ function kalenderAnsicht() {
   </div>
   <div class="karte k-aufgaben">
     <div class="karte-kopf"><h2>Aufgaben</h2><span class="neben">${tagAufgaben.length + ueberfaellig.length + wvUeber.length || ""}</span></div>
-    ${tagAufgaben.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
-      ${tagAufgaben.map(tagZeile).join("")}
+    ${tagAufgaben.length || tagVorschau.length || ueberfaellig.length || wvUeber.length ? `<ul class="liste">
+      ${tagAufgaben.map(tagZeile).join("")}${tagVorschau.map(tagZeile).join("")}
       ${ueberfaellig.length || wvUeber.length ? `<li class="trenner">Überfällig</li>${wvUeber.map(wvZeile).join("")}${ueberfaellig.map((a) => aufgabeZeile(a)).join("")}` : ""}
     </ul>` : `<p class="leer">Keine Aufgaben fällig.</p>`}
   </div>`;
 }
-const tagZeile = (x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : aufgabeZeile(x.a);
+const tagZeile = (x) => x.art === "termin" ? terminZeile(x.t, x.start) : x.art === "fest" ? festZeile(x.f) : x.art === "ferien" ? ferienZeile(x.f) : x.art === "wv" ? wvZeile(x.w) : x.art === "vorschau" ? vorschauZeile(x.a, x.datum) : aufgabeZeile(x.a);
 // mit Uhrzeit zuerst (nach Zeit), dann ganztägige Termine, dann Aufgaben ohne Zeit
 const zeitSchluessel = (x) => { if (x.art === "fest" || x.art === "ferien") return "00"; if (x.art === "wv") return "3"; const y = x.t || x.a; return y.zeit ? "0" + y.zeit : x.art === "termin" ? "1" : "2"; };
 const STERN = `<svg class="stern" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>`;
@@ -363,6 +372,14 @@ function aufgabeZeile(a, opt) {
     <button class="zeile" data-aufgabe="${esc(a.id)}">
     <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
     <span class="zeile-sub">${a.faellig ? `<span class="${kl}">${wochentag(a.faellig)} ${datumDe(a.faellig)}${a.zeit ? `, ${esc(a.zeit)}${a.zeitEnde ? "–" + esc(a.zeitEnde) : ""}` : ""}</span>` : ""}${a.ort ? `<span>${esc(a.ort)}</span>` : ""}${a.rhythmus ? `<span class="wdh">${ic("wieder")}${esc(rhythmusText(a.rhythmus))}</span>` : ""}${((u) => (u.length ? `<span class="chip chip-bezug">${u.length > 1 ? `${u.length} Unterlagen` : u[0].art === "mail" ? "Mail" : "Datei"}</span>` : ""))(unterlagen(a))}${a.anleitung ? `<span class="chip chip-bezug">Anleitung</span>` : ""}${etiketten(ohneArt ? "" : "Aufgabe", a.bereich, a.person, a.titel, a)}</span></span>
+    ${ic("pfeil", "pfeil")}</button></li>`;
+}
+// Künftige Wiederholung: blass und ohne Haken, abgehakt wird immer die aktuelle Fälligkeit
+function vorschauZeile(a, datum) {
+  return `<li class="a-zeile markiert vorschau-zeile" ${farbStil(a)}><span class="haken-leer" aria-hidden="true"></span>
+    <button class="zeile" data-aufgabe="${esc(a.id)}">
+    <span class="zeile-haupt"><span class="zeile-titel">${esc(a.titel)}</span>
+    <span class="zeile-sub"><span class="wdh">${ic("wieder")}Vorschau ${wochentag(datum)} ${datumDe(datum)}${a.zeit ? `, ${esc(a.zeit)}` : ""}</span><span>aktuell fällig ${wochentag(a.faellig)} ${datumDe(a.faellig)}</span>${etiketten("", "", a.person, a.titel)}</span></span>
     ${ic("pfeil", "pfeil")}</button></li>`;
 }
 
