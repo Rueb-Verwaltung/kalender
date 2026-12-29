@@ -945,14 +945,19 @@ function aufgabeAnsicht(id) {
 
 // Erledigen: wiederkehrend → nächste Fälligkeit, sonst aus der Liste ins Archiv (C131). Jede Erledigung landet
 // im Verlauf und als vollständige Kopie mit Wer und Wann im Archiv.
-async function erledigen(id) {
+// aus = Eingangsdatei und Platz darin (Haken von Startseite oder Sprache, C39): Steht sie schon im Verlauf, hat ein anderes Gerät sie übernommen.
+// Ohne diese Prüfung im Mutator rückte eine Wiederholung bei zwei Geräten gleichzeitig um zwei Termine weiter.
+let letzteMeldung = null;
+async function erledigen(id, aus = "") {
   let alt = null, eintrag = null, aid = null;
   const naechste = await speichern((d) => {
+    alt = eintrag = aid = null;   // zweiter Anlauf nach Konflikt beginnt von vorn
+    if (aus && (d.verlauf || []).some((v) => v.aus === aus)) return undefined;
     const i = d.aufgaben.findIndex((x) => x.id === id), a = d.aufgaben[i];
     if (!a || a.erledigt) return undefined;
     alt = JSON.parse(JSON.stringify(a)); eintrag = { titel: a.titel, von: a.von, person: a.person };
     d.verlauf = d.verlauf || [];
-    d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer() });
+    d.verlauf.push({ id: a.id, titel: a.titel, faellig: a.faellig || "", am: heute(), wer: wer(), ...(aus ? { aus } : {}) });
     if (d.verlauf.length > 3000) d.verlauf = d.verlauf.slice(-3000);
     const n = naechsteFaelligkeit(a);
     aid = archivAblegen(d, a, "aufgabe", "erledigt", { erledigt: heute() }).id;
@@ -960,7 +965,8 @@ async function erledigen(id) {
     d.aufgaben.splice(i, 1);
     return null;
   });
-  if (eintrag) melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`, "meldung.erledigt");
+  if (!eintrag) return;   // inzwischen woanders erledigt
+  letzteMeldung = melden(beteiligte(eintrag), `${wer() || "Jemand"} hat erledigt: ${eintrag.titel}`, "meldung.erledigt");
   status(naechste ? `Erledigt · nächste Fälligkeit ${wochentag(naechste)} ${datumDe(naechste)}` : "Erledigt", false,
     alt && { label: "Rückgängig", fn: () => rueckgaengig(id, alt, aid) });
   ABLAGE.bald(11e3);   // C157: nach der Frist für „Rückgängig“ im OneDrive ablegen
@@ -1213,9 +1219,13 @@ async function vorschlagErledigen(datei, uebernehmen) {
   const v = (S.vorschlaege || []).find((x) => x.datei === datei);
   if (!v) return;
   try {
+    // Kennung je Eintrag (C39): bleibt die Datei liegen oder übernehmen zwei Geräte gleichzeitig, entsteht nichts doppelt
     if (uebernehmen) await speichern((d) => {
-      for (const e of v.eintraege) {
-        const basis = { id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel || e.sprache, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
+      const schon = new Set([...d.aufgaben, ...d.termine, ...(d.archiv || []).map((x) => x.eintrag)].map((x) => x?.aus).filter(Boolean));
+      for (const [i, e] of v.eintraege.entries()) {
+        const aus = `${datei}#${i}`;
+        if (schon.has(aus)) continue;
+        const basis = { aus, id: uid(), angelegt: new Date().toISOString(), von: e.von || v.von || wer(), titel: e.titel || e.sprache, zeit: e.zeit || "", zeitEnde: e.zeitEnde || "", ort: e.ort || "", person: e.person || "", bereich: e.bereich || "", notiz: e.notiz || "", rhythmus: null, erinnern: e.zeit ? 30 : null };
         if (e.zuruf) basis.zuruf = true;
         if (e.bezug && typeof e.bezug === "object") basis.bezug = e.bezug;   // Unterlage: Datei in OneDrive oder E-Mail
         if (Array.isArray(e.anlagen) && e.anlagen.length) basis.anlagen = e.anlagen;   // C157: weitere Unterlagen
@@ -1297,9 +1307,9 @@ async function sofortAnwenden() {
     try {
       if (v.ergaenzen) { await ergaenzungUebernehmen(v.datei); continue; }
       if (v.sammlung === "abhaken") {
-        for (const e of v.eintraege) {
+        for (const [i, e] of v.eintraege.entries()) {
           const a = (e.id && offeneAufgaben().find((x) => x.id === e.id)) || passendeAufgabe(e.titel);
-          if (a) await erledigen(a.id);  // sonst betrifft es eine Liste oder Routine (Familie)
+          if (a) await erledigen(a.id, `${v.datei}#${i}`);  // sonst betrifft es eine Liste oder Routine (Familie)
         }
         await OD.loeschen(`${CFG.eingang}/${v.datei}`).catch(() => {});
         S.vorschlaege = S.vorschlaege.filter((x) => x !== v);
@@ -1461,6 +1471,27 @@ function aufgabeAusAdresse(geladen = true) {
   history.replaceState(null, "", "#aufgaben");
   aufgabeAnsicht(id);
 }
+/* Unsichtbar übernehmen (C39): Die Startseite und die anderen Module laden den Kalender kurz in einem Rahmen namens „rb-still“
+   (sprachbefehl.js, uebernehmen). Er übernimmt nur bestätigte Befehle aus dem Eingang, mit derselben Speicherlogik wie sonst,
+   und meldet sich zurück. Kann er nicht (keine Anmeldung, kein Netz, offene Offline-Eingaben), bleibt die Datei für das nächste
+   Öffnen des Kalenders liegen. Keine Fragen, keine Blätter: hier sieht sie niemand. */
+const STILL = window.name === "rb-still" && parent !== window;
+async function stillUebernehmen() {
+  const sagen = (was, n = 0) => parent.postMessage({ rb: "kalender-still", was, n }, location.origin);
+  try {
+    if (!LS.get("token", null) || !wer() || OFFLINE.offen()) return;
+    await laden();
+    if (S.offline || S.nurLesen) return;
+    const n = (S.vorschlaege || []).filter((v) => v.sofort || v.ergaenzen).length;
+    if (!n) return;
+    await sofortAnwenden();
+    sagen("uebernommen", n);
+    await letzteMeldung;
+    clearTimeout(exportTimer); clearTimeout(planTimer);
+    await exportSchreiben(false); LS.set("exportAktuell", new Date().toISOString());
+  } catch (e) { console.warn("Still übernehmen", e); }
+  finally { sagen("fertig"); }
+}
 async function start() {
   $("#stand").textContent = "Laden …";
   try {
@@ -1495,8 +1526,10 @@ async function start() {
 }
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); aufgabeAusAdresse(); });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && S.daten && !blattOffen() && Date.now() - S.geladenUm > 60 * 1000) neuLaden();
+  if (!STILL && !document.hidden && S.daten && !blattOffen() && Date.now() - S.geladenUm > 60 * 1000) neuLaden();
 });
 if (!location.hash) history.replaceState(null, "", "#kalender");
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-start();
+// Zuruf oder Haken im Kalender selbst gesprochen: gleich übernehmen, nicht erst beim nächsten Laden (C39)
+document.addEventListener("rb-sprachbefehl", (e) => { if (["zuruf", "abhaken"].includes(e.detail?.art) && S.daten) neuLaden(); });
+if (STILL) stillUebernehmen(); else start();

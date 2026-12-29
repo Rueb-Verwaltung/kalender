@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kalender</title>
+  <!-- C39: unsichtbar im Rahmen geladen (app.js, STILL): keine Einträge im Verlauf der Seite darüber, sonst bräuchte „Zurück“ mehrere Anläufe -->
+  <script>if (window.name === "rb-still") history.pushState = history.replaceState;</script>
   <script src="/thema.js?v=1"></script>
   <script>
     (function () {
@@ -73,9 +75,9 @@
   <script src="kontostand.js?v=3"></script>
   <script src="eml.js?v=1"></script>
   <script src="anzeige.js?v=2"></script>
-  <script src="app.js?v=60"></script>
+  <script src="app.js?v=61"></script>
   <script src="/gemeinsam.js?v=21" defer></script>
   <script src="/suchleiste.js?v=1" defer></script>
-  <script src="/sprachbefehl.js?v=25" defer></script>
+  <script src="/sprachbefehl.js?v=26" defer></script>
 </body>
 </html>
