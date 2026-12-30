@@ -130,7 +130,8 @@ const OD = {
   // Fehler blockieren das Speichern nicht, werden aber gemeldet (TAGESSICHERUNG in nachholen.js, C245).
   async sichern(pfad, text) {
     const tag = new Date().toLocaleDateString("sv"), schl = pfad + tag;
-    if (!text || OD._gesichert?.[schl]) return;
+    if (!text) return;
+    if (OD._gesichert?.[schl]) { window.TAGESSICHERUNG?.da("Kalender"); return; }   // auch wenn ein gleichzeitiges Speichern gesichert hat
     try {
       const teile = pfad.split("/"), name = teile.pop().replace(/\.json$/, "");
       const ordner = [...teile, "Sicherung"].join("/");
