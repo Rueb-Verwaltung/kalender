@@ -444,7 +444,6 @@ async function cockpitSchreiben() {
   const c = cockpitDaten();
   await OD.ordnerSicher(CFG.cockpit.split("/").slice(0, -1).join("/"));
   await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(c, null, 1), "application/json");
-  await eigeneZeitenLaden();
   await erinnerungenPlanen(c).catch((e) => console.warn("Push-Plan", e));
 }
 /* C248: selbst gewählte Uhrzeiten aus dem Familien-Modul (nur Person und Uhrzeit, ohne Anlass).
@@ -491,6 +490,8 @@ function gebPush(d = S.daten, jetzt = new Date()) {
 }
 async function erinnerungenPlanen(c) {
   if (!window.RB_PUSH?.konfiguriert()) return;
+  // C248: Der Push-Dienst ersetzt den ganzen Plan, deshalb vor jedem Senden die eigenen Zeiten frisch holen (höchstens 3 s)
+  await Promise.race([eigeneZeitenLaden(), new Promise((ok) => setTimeout(ok, 3000))]);
   const plan = pushPlan(c), text = JSON.stringify(plan);
   if (text === planZuletzt.text && Date.now() - planZuletzt.zeit < 10 * 60e3) return;   // eben erst gemeldet
   await RB_PUSH.planen(await AUTH.token(), plan);
