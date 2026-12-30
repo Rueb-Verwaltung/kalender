@@ -249,24 +249,50 @@
 
   /* ---------- Tagessicherung: Ausfall melden (C245) ----------
      Fehlt die Sicherung des Tages, wird trotzdem gespeichert, aber der Nutzer erfährt es.
-     fehlt() merkt den Ausfall, gespeichert() meldet ihn erst, wenn die Hauptdatei wirklich geschrieben ist
-     (ohne Netz schlägt beides fehl, dann gilt die Offline-Meldung). Je Datei und Tag einmal, bis die App neu startet.
-     Der Hinweis wartet, bis „Gespeichert“ und offene Blätter weg sind, sonst sähe ihn niemand. */
-  const SICH_TEXT = "Gespeichert. Aber die Sicherungskopie von heute konnte nicht angelegt werden. Beim nächsten Speichern wird es erneut versucht. Kommt der Hinweis öfter, bitte Claude Bescheid geben.";
-  const sichFehlt = new Set(), sichGemeldet = new Set();
-  const sichTag = (datei) => datei + new Date().toLocaleDateString("sv");
-  function sichZeigen(datei) {
-    if (!sichFehlt.has(datei)) { sichGemeldet.delete(sichTag(datei)); return; }   // inzwischen nachgeholt
-    if (document.querySelector("#meldung.an, dialog[open]")) { setTimeout(sichZeigen, 500, datei); return; }
-    if (typeof status === "function") status(SICH_TEXT, true);
+     fehlt() merkt den Ausfall, gespeichert() macht daraus einen Hinweis, sobald die Hauptdatei wirklich geschrieben ist
+     (ohne Netz schlägt beides fehl, dann gilt die Offline-Meldung).
+     Der Hinweis steht im Gerätespeicher und bleibt, bis er bestätigt ist: Er überlebt andere Meldungen und den Neustart und
+     erscheint auch auf der Startseite, wenn der Kalender dort unsichtbar speichert. Je Modul höchstens einmal am Tag. */
+  const SICH = "rb.sicherungFehlt", sichFehlt = new Set();
+  const sichHeute = () => new Date().toLocaleDateString("sv");
+  let sichListe = null;   // nur, falls der Gerätespeicher voll ist
+  const sichLesen = () => { if (sichListe) return sichListe; try { const x = JSON.parse(localStorage.getItem(SICH)); return istObj(x) ? x : {}; } catch { return {}; } };
+  const sichSetzen = (x) => { try { localStorage.setItem(SICH, JSON.stringify(x)); sichListe = null; } catch { sichListe = x; } sichZeigen(); };
+  function sichZeigen() {
+    if (!document.body) { document.addEventListener("DOMContentLoaded", sichZeigen, { once: true }); return; }
+    const offen = Object.entries(sichLesen()).filter(([, x]) => istObj(x) && !x.gesehen);
+    let el = document.getElementById("rb-sicherung");
+    if (!offen.length) { el?.remove(); return; }
+    if (!el) {
+      el = document.createElement("div"); el.id = "rb-sicherung"; el.setAttribute("role", "alert");
+      el.style.cssText = "position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:60;max-width:520px;margin:0 auto;padding:14px 16px;border-radius:14px;background:#7a1f16;color:#fff;font-size:15px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+      el.append(document.createElement("div"));
+      const k = document.createElement("button");
+      k.type = "button"; k.textContent = "Verstanden";
+      k.style.cssText = "display:block;margin:10px 0 0 auto;min-height:44px;padding:0 18px;border:1px solid #fff;border-radius:22px;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer";
+      k.onclick = () => { const x = sichLesen(); for (const e of Object.values(x)) if (istObj(e)) e.gesehen = true; sichSetzen(x); };
+      el.append(k); document.body.append(el);
+    }
+    const was = offen.map(([modul, x]) => `${modul}, ${String(x.tag).split("-").reverse().join(".")}`).join("; ");
+    el.firstChild.textContent = `Die tägliche Sicherungskopie konnte nicht angelegt werden (${was}). Die Eingaben sind gespeichert. Beim nächsten Speichern wird es erneut versucht. Kommt der Hinweis öfter, bitte Claude Bescheid geben.`;
   }
   window.TAGESSICHERUNG = {
-    fehlt(datei, grund) { console.warn("Tagessicherung", datei, grund); sichFehlt.add(datei); },
-    da(datei) { sichFehlt.delete(datei); },
-    gespeichert(datei) {
-      if (!sichFehlt.has(datei) || sichGemeldet.has(sichTag(datei))) return;
-      sichGemeldet.add(sichTag(datei));
-      setTimeout(sichZeigen, 800, datei);
+    fehlt(modul, grund) { console.warn("Tagessicherung", modul, grund); sichFehlt.add(modul); },
+    // Sicherung von heute ist da: Merker und Hinweis von heute weg; ein unbestätigter Hinweis von früher bleibt
+    da(modul) {
+      sichFehlt.delete(modul);
+      const x = sichLesen();
+      if (x[modul]?.tag === sichHeute()) { delete x[modul]; sichSetzen(x); }
+    },
+    gespeichert(modul) {
+      if (!sichFehlt.delete(modul)) return;
+      const x = sichLesen();
+      if (x[modul]?.tag === sichHeute()) return;
+      x[modul] = { tag: sichHeute() }; sichSetzen(x);
     },
   };
+  if (typeof document !== "undefined") {   // die Tests laden die Datei auch ohne Browser
+    addEventListener("storage", (e) => { if (e.key === SICH) sichZeigen(); });   // anderes Fenster oder unsichtbarer Kalender
+    sichZeigen();
+  }
 })();

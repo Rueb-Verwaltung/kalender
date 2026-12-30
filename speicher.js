@@ -138,8 +138,8 @@ const OD = {
       const da = await graph(`${pfadUrl(`${ordner}/${name}-${tag}.json`)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: "PUT", body: text, headers: { "Content-Type": "application/json" } })
         .catch((e) => { if (e.status === 409 || e instanceof Konflikt) return true; throw e; });   // Sicherung des Tages gibt es schon
       if (!da) throw new Error("Speicherort nicht gefunden (404)");
-    } catch (e) { window.TAGESSICHERUNG?.fehlt(pfad, e); return; }
-    window.TAGESSICHERUNG?.da(pfad);
+    } catch (e) { window.TAGESSICHERUNG?.fehlt("Kalender", e); return; }
+    window.TAGESSICHERUNG?.da("Kalender");
     (OD._gesichert ||= {})[schl] = true;
   },
   async jsonSchreiben(pfad, daten, etag) {
@@ -147,7 +147,7 @@ const OD = {
     if (etag && pfad === CFG.datei && S.text) { let alt = null; try { alt = JSON.parse(S.text); } catch {} DATENWAECHTER.schuetzen(alt, daten, pfad.split("/").pop()); }
     const h = etag ? { "If-Match": etag } : {};
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
-    if (m) window.TAGESSICHERUNG?.gespeichert(pfad);
+    if (m && pfad === CFG.datei) window.TAGESSICHERUNG?.gespeichert("Kalender");
     return m.eTag;
   },
   // Inhalt einer Datei aus einer Ordnerliste (laden.js, C208)
