@@ -246,4 +246,27 @@
   }
   async function erlauben(fn) { freigabe++; try { return await fn(); } finally { freigabe--; } }
   window.DATENWAECHTER = { pruefen, schuetzen, erlauben, zaehle };
+
+  /* ---------- Tagessicherung: Ausfall melden (C245) ----------
+     Fehlt die Sicherung des Tages, wird trotzdem gespeichert, aber der Nutzer erfährt es.
+     fehlt() merkt den Ausfall, gespeichert() meldet ihn erst, wenn die Hauptdatei wirklich geschrieben ist
+     (ohne Netz schlägt beides fehl, dann gilt die Offline-Meldung). Je Datei und Tag einmal, bis die App neu startet.
+     Der Hinweis wartet, bis „Gespeichert“ und offene Blätter weg sind, sonst sähe ihn niemand. */
+  const SICH_TEXT = "Gespeichert. Aber die Sicherungskopie von heute konnte nicht angelegt werden. Beim nächsten Speichern wird es erneut versucht. Kommt der Hinweis öfter, bitte Claude Bescheid geben.";
+  const sichFehlt = new Set(), sichGemeldet = new Set();
+  const sichTag = (datei) => datei + new Date().toLocaleDateString("sv");
+  function sichZeigen(datei) {
+    if (!sichFehlt.has(datei)) { sichGemeldet.delete(sichTag(datei)); return; }   // inzwischen nachgeholt
+    if (document.querySelector("#meldung.an, dialog[open]")) { setTimeout(sichZeigen, 500, datei); return; }
+    if (typeof status === "function") status(SICH_TEXT, true);
+  }
+  window.TAGESSICHERUNG = {
+    fehlt(datei, grund) { console.warn("Tagessicherung", datei, grund); sichFehlt.add(datei); },
+    da(datei) { sichFehlt.delete(datei); },
+    gespeichert(datei) {
+      if (!sichFehlt.has(datei) || sichGemeldet.has(sichTag(datei))) return;
+      sichGemeldet.add(sichTag(datei));
+      setTimeout(sichZeigen, 800, datei);
+    },
+  };
 })();

@@ -99,7 +99,7 @@ async function graph(url, { method = "GET", body, headers = {} } = {}) {
   if (!res.ok) {
     let msg = "";
     try { msg = (await res.json()).error?.message || ""; } catch {}
-    throw new Error(msg || `OneDrive-Fehler (${res.status})`);
+    throw Object.assign(new Error(msg || `OneDrive-Fehler (${res.status})`), { status: res.status });
   }
   return res.status === 204 ? true : res.json();
 }
@@ -127,16 +127,19 @@ const OD = {
   },
   // Datensicherung: einmal je Sitzung vor dem ersten Speichern den bisherigen Stand nach
   // „<Ordner>/Sicherung/<Name>-JJJJ-MM-TT.json“ kopieren. Gibt es die Datei des Tages schon, bleibt sie.
-  // Fehler blockieren das Speichern nicht.
+  // Fehler blockieren das Speichern nicht, werden aber gemeldet (TAGESSICHERUNG in nachholen.js, C245).
   async sichern(pfad, text) {
     const tag = new Date().toLocaleDateString("sv"), schl = pfad + tag;
     if (!text || OD._gesichert?.[schl]) return;
     try {
       const teile = pfad.split("/"), name = teile.pop().replace(/\.json$/, "");
       const ordner = [...teile, "Sicherung"].join("/");
-      await this.ordnerSicher(ordner);
-      await graph(`${pfadUrl(`${ordner}/${name}-${tag}.json`)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: "PUT", body: text, headers: { "Content-Type": "application/json" } });
-    } catch (e) { if (!(e instanceof Konflikt) && !/409|exist/i.test(String(e.message))) { console.warn("Sicherung", e); return; } }
+      await this.ordnerSicher(ordner).catch((e) => { if (e.status !== 409) throw e; });   // 409: anderes Gerät hat ihn gerade angelegt
+      const da = await graph(`${pfadUrl(`${ordner}/${name}-${tag}.json`)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: "PUT", body: text, headers: { "Content-Type": "application/json" } })
+        .catch((e) => { if (e.status === 409 || e instanceof Konflikt) return true; throw e; });   // Sicherung des Tages gibt es schon
+      if (!da) throw new Error("Speicherort nicht gefunden (404)");
+    } catch (e) { window.TAGESSICHERUNG?.fehlt(pfad, e); return; }
+    window.TAGESSICHERUNG?.da(pfad);
     (OD._gesichert ||= {})[schl] = true;
   },
   async jsonSchreiben(pfad, daten, etag) {
@@ -144,6 +147,7 @@ const OD = {
     if (etag && pfad === CFG.datei && S.text) { let alt = null; try { alt = JSON.parse(S.text); } catch {} DATENWAECHTER.schuetzen(alt, daten, pfad.split("/").pop()); }
     const h = etag ? { "If-Match": etag } : {};
     const m = await graph(`${pfadUrl(pfad)}:/content`, { method: "PUT", body: JSON.stringify(daten, null, 1), headers: { ...h, "Content-Type": "application/json" } });
+    if (m) window.TAGESSICHERUNG?.gespeichert(pfad);
     return m.eTag;
   },
   // Inhalt einer Datei aus einer Ordnerliste (laden.js, C208)
