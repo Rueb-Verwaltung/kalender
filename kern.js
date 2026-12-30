@@ -444,7 +444,25 @@ async function cockpitSchreiben() {
   const c = cockpitDaten();
   await OD.ordnerSicher(CFG.cockpit.split("/").slice(0, -1).join("/"));
   await OD.dateiSchreiben(CFG.cockpit, JSON.stringify(c, null, 1), "application/json");
+  await eigeneZeitenLaden();
   await erinnerungenPlanen(c).catch((e) => console.warn("Push-Plan", e));
+}
+/* C248: selbst gewählte Uhrzeiten aus dem Familien-Modul (nur Person und Uhrzeit, ohne Anlass).
+   Nicht lesbar: letzter bekannter Stand bleibt, sonst fielen die Erinnerungen aus dem Plan. */
+async function eigeneZeitenLaden() {
+  try {
+    const j = await OD.jsonLesen(CFG.cockpit.replace(/[^/]+$/, "familie.json"));
+    if (j) LS.set("eigeneZeiten", Array.isArray(j.daten?.erinnerungszeiten) ? j.daten.erinnerungszeiten : []);
+  } catch (e) { console.warn("Eigene Erinnerungszeiten", e); }
+}
+function eigeneZeitenPush(liste = LS.get("eigeneZeiten", []), jetzt = new Date()) {
+  const aus = [];
+  for (const x of liste) for (let i = 0; i < 14; i++) for (const uhr of (x.zeiten || []).slice(0, 4)) {
+    const tag = plusTage(heute(), i), zeit = new Date(`${tag}T${uhr}:00`);
+    if (!["Peter", "Jana"].includes(x.person) || isNaN(zeit) || zeit <= jetzt) continue;
+    aus.push({ id: `zeit:${x.person}:${tag}:${uhr}`, zeit: zeit.toISOString().slice(0, 19) + "Z", titel: "Kurzer Moment für dich", text: "", an: [x.person], link: "https://rueb-verwaltung.github.io/familie/#gesundheit" });
+  }
+  return aus;
 }
 /* Beginn mitgeben: Ist die Erinnerungszeit beim Anlegen schon vorbei, erinnert der Push-Dienst sofort */
 function beginnIso(e) { const d = new Date(`${e.datum}T${e.zeit}:00`); return isNaN(d) ? undefined : d.toISOString(); }
@@ -455,7 +473,7 @@ function pushPlan(c = cockpitDaten()) {
   const plan = c.eintraege.filter((e) => e.erinnerung).map((e) => ({ id: e.id, zeit: e.erinnerung, beginn: beginnIso(e), art: erinnerungArt(e),
     titel: [e.zeit, e.titel, e.ort].filter(Boolean).join(" · "), text: e.art === "aufgabe" ? "Aufgabe" : "Termin",
     an: ["Peter", "Jana"].includes(e.person) ? [e.person] : ["Peter", "Jana"], link: "https://rueb-verwaltung.github.io/kalender/" + (e.art === "aufgabe" ? "#aufgabe=" + encodeURIComponent(e.id) : "") }));
-  return plan.concat(gebPush());
+  return plan.concat(gebPush(), eigeneZeitenPush());
 }
 /* Geburtstage der nächsten 3 Wochen: je gewählter Vorlauf eine Mitteilung um 9 Uhr an beide */
 function gebPush(d = S.daten, jetzt = new Date()) {
