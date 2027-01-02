@@ -1282,14 +1282,15 @@ function passendeAufgabe(titel) {
 }
 // Sprachbefehl (C60): „Verschiebe Zahnarzt auf Freitag 10 Uhr“ · „Lösche Termin Zahnarzt“.
 // Nie still: Verschieben öffnet den Eintrag mit neuem Datum (Sichern tippt der Mensch), Löschen fragt wie der Knopf.
-function eintragSuchen(titel) {
+// typ „termin“ oder „aufgabe“ (C262): nur dort suchen; leer = beides
+function eintragSuchen(titel, typ = "") {
   const q = normal(titel); if (!q.length) return null;
   const h = heute(), kand = [];
-  for (const t of S.daten.termine) {
+  if (typ !== "aufgabe") for (const t of S.daten.termine) {
     const naechst = vorkommen(t, h, plusTage(h, 400))[0];
     if (naechst) kand.push({ x: t, aufgabe: false, datum: naechst.start });
   }
-  for (const a of offeneAufgaben()) kand.push({ x: a, aufgabe: true, datum: a.faellig || "9999" });
+  if (typ !== "termin") for (const a of offeneAufgaben()) kand.push({ x: a, aufgabe: true, datum: a.faellig || "9999" });
   let best = null;
   for (const k of kand) {
     const w = normal(k.x.titel), treffer = q.filter((x) => w.some((y) => y.startsWith(x) || x.startsWith(y))).length;
@@ -1313,7 +1314,11 @@ function auftragAusfuehren() {
     status(`${a.typ === "termin" ? "Termin" : "Aufgabe"} vorbereitet – bitte prüfen und „Sichern“ tippen`);
     return;
   }
-  const f = eintragSuchen(a.titel);
+  const f = eintragSuchen(a.titel, a.typ);
+  if (!f && a.typ) {
+    const g = eintragSuchen(a.titel);   // nur der andere Typ passt: nennen, aber nicht anfassen
+    status(`${a.typ === "aufgabe" ? "Keine Aufgabe" : "Kein Termin"} „${a.titel}“ gefunden${g ? `, aber ${g.aufgabe ? "die Aufgabe" : "der Termin"} „${g.x.titel}“` : " – bitte in der Liste suchen"}.`, true); return;
+  }
   if (!f) { status(`„${a.titel}“ nicht gefunden – bitte in der Liste suchen.`, true); return; }
   if (a.art === "verschieben") {
     const dlg = eintragBlatt(f.x, f.aufgabe) || $("#dlg");
