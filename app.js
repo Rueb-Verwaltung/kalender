@@ -1322,7 +1322,9 @@ function auftragAusfuehren() {
     status(`${f.x.rhythmus ? "Wiederholung: ändert die ganze Serie. " : ""}Neues Datum eingetragen – bitte prüfen und sichern`);
   }
   if (a.art === "loeschen") {
-    const dlg = eintragBlatt(f.x, f.aufgabe) || $("#dlg");
+    // Aufgabe: endgültig löschen (C258), Termin: archivieren. Beides nur nach Rückfrage
+    if (f.aufgabe) { aufgabeAnsicht(f.x.id); $("#la-loeschen")?.click(); return; }
+    const dlg = eintragBlatt(f.x, false) || $("#dlg");
     $("#e-loeschen", dlg)?.click();
   }
 }
