@@ -63,7 +63,7 @@ const fuerMich = (a) => A.wen === "alle" || !wer() || !a.person || a.person === 
 /* ---------- Auswertungen ---------- */
 const offeneAufgaben = () => S.daten.aufgaben.filter((a) => !a.erledigt);
 /* C131: Archiv statt Löschen. Abgehakte und archivierte Einträge wandern als vollständige Kopie
-   (Anleitung, Wiederholung, Unterlage, Kommentare) nach d.archiv – mit Wer und Wann. Nie gelöscht. */
+   (Anleitung, Wiederholung, Unterlage, Kommentare) nach d.archiv – mit Wer und Wann. Endgültig löschen lassen sich nur versehentlich angelegte Aufgaben (C258, aufgabeLoeschen). */
 const archivListe = () => S.daten.archiv || [];
 function archivAblegen(d, x, art, grund, extra = {}) {
   const e = { id: uid(), ref: x.id, art, grund, am: new Date().toISOString(), wer: wer() || "", eintrag: JSON.parse(JSON.stringify({ ...x, ...extra })) };
@@ -919,7 +919,8 @@ function aufgabeAnsicht(id) {
     ${langText("Notiz", x.notiz)}
     ${langText("Anleitung", x.anleitung)}
     ${dateien.length ? `<div class="gruppen-titel">Unterlagen${dateien.length > 1 ? ` (${dateien.length})` : ""}</div>${dateien.map((b, i) => bezugHtml(b, i)).join("")}` : ""}
-    ${kommentarHtml(x)}`,
+    ${kommentarHtml(x)}
+    <button type="button" class="knopf gefahr" id="la-loeschen">Aufgabe löschen</button>`,
     `<button type="button" class="knopf" data-zu>Schließen</button>
      <button type="button" class="knopf" id="la-bearbeiten">Bearbeiten</button>
      <button type="button" class="knopf primaer" id="la-status">${x.erledigt ? "Wieder öffnen" : "Erledigt"}</button>`, "laform"));
@@ -932,8 +933,9 @@ function aufgabeAnsicht(id) {
     aufgabeBlatt(a);
     $("#k-text", dlg).value = angefangen;   // ein noch nicht gesendeter Kommentar geht mit ins Formular
   });
+  $("#la-loeschen", dlg).addEventListener("click", () => aufgabeLoeschen(id, dlg));
   $("#la-status", dlg).addEventListener("click", async () => {
-    const knoepfe = $$(".blatt-leiste button", dlg);
+    const knoepfe = $$(".blatt-leiste button, #la-loeschen", dlg);
     knoepfe.forEach((k) => { k.disabled = true; });
     try {
       if (x.erledigt) { await speichern((d) => { const y = d.aufgaben.find((z) => z.id === id); if (y) y.erledigt = null; }); status("Wieder offen"); }
@@ -941,6 +943,31 @@ function aufgabeAnsicht(id) {
       dlg.close(); render();
     } catch (e) { fehler(e); } finally { knoepfe.forEach((k) => { k.disabled = false; }); }
   });
+}
+
+/* C258: Versehentlich angelegte Aufgabe endgültig löschen, ohne Archiv. Nur nach Rückfrage; „Rückgängig“ legt sie unverändert zurück.
+   Frühere Erledigungen (Verlauf, Archiv) und Dateien im OneDrive bleiben. */
+async function aufgabeLoeschen(id, dlg) {
+  const x = S.daten.aufgaben.find((y) => y.id === id);
+  if (!x) { dlg.close(); status("Diese Aufgabe gibt es nicht mehr.", true); render(); return; }
+  const n = unterlagen(x).length;
+  if (!(await frage("Aufgabe löschen?", `„${x.titel}“${x.rhythmus ? " mit allen Wiederholungen" : ""} wird endgültig gelöscht und kommt nicht ins Archiv.${n ? " Angehängte Dateien bleiben im OneDrive." : ""}`, { ja: "Löschen" }))) return;
+  const knoepfe = $$(".blatt-leiste button, #la-loeschen", dlg);
+  knoepfe.forEach((k) => { k.disabled = true; });
+  try {
+    const alt = await speichern((d) => {
+      const i = d.aufgaben.findIndex((y) => y.id === id);
+      return i < 0 ? null : JSON.parse(JSON.stringify(d.aufgaben.splice(i, 1)[0]));
+    });
+    dlg.close(); render();
+    status(alt ? "Gelöscht" : "Diese Aufgabe gibt es nicht mehr.", !alt, alt && { label: "Rückgängig", fn: () => loeschenZurueck(alt) });
+  } catch (e) { fehler(e); } finally { knoepfe.forEach((k) => { k.disabled = false; }); }
+}
+async function loeschenZurueck(alt) {
+  try {
+    await speichern((d) => { if (!d.aufgaben.some((y) => y.id === alt.id)) d.aufgaben.push(alt); });
+    render(); status("Rückgängig gemacht");
+  } catch (e) { fehler(e); }
 }
 
 // Erledigen: wiederkehrend → nächste Fälligkeit, sonst aus der Liste ins Archiv (C131). Jede Erledigung landet
@@ -990,7 +1017,7 @@ async function rueckgaengig(id, alt, aid) {
 function archivBlatt() {
   let filter = "alle", suche = "";
   const dlg = blattOeffnen(blattHtml("Archiv", `
-    <p class="hinweis" style="margin:0 4px 8px">Nichts wird gelöscht: Abgehakte und archivierte Einträge bleiben hier mit Wer und Wann, Anleitung und Wiederholung.</p>
+    <p class="hinweis" style="margin:0 4px 8px">Abgehakte und archivierte Einträge bleiben hier mit Wer und Wann, Anleitung und Wiederholung.</p>
     <ul class="liste" id="ar-liste"></ul>`, `<div class="ar-unten"><div class="segment" id="ar-filter" role="group" aria-label="Archiv filtern">${[["alle", "Alle"], ["erledigt", "Erledigt"], ["archiviert", "Archiviert"]].map(([w, t]) => `<button type="button" data-w="${w}" aria-pressed="${w === filter}">${t}</button>`).join("")}</div><div class="filter"><input type="search" id="ar-suche" placeholder="Im Archiv suchen" aria-label="Im Archiv suchen" autocomplete="off"></div></div><button type="button" class="knopf primaer" data-zu>Schließen</button>`, "arform"));
   const zeichnen = () => {
     const q = suche.toLowerCase();

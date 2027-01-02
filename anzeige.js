@@ -157,7 +157,7 @@ const ANZEIGE = (() => {
     };
     const knopf = () => { knoepfe.querySelector('[data-z="-1"]').disabled = zoom <= 1; knoepfe.querySelector('[data-z="1"]').disabled = zoom >= 5; };
     knopf(); knoepfe.querySelectorAll("[data-z]").forEach((k) => k.addEventListener("click", () => zoomen(+k.dataset.z > 0 ? zoom * 1.5 : zoom / 1.5 < 1.1 ? 1 : zoom / 1.5)));
-    // Zwei Finger zoomen, vergrößert verschiebt ein Finger frei (C258, medien.js)
+    // Zwei Finger zoomen, vergrößert verschiebt ein Finger frei (C261, medien.js)
     RB_MEDIEN.schieben(ort, { nah: () => zoom > 1, stufe: () => zoom, zoom: zoomen });
     f.el.addEventListener("gesturestart", (e) => e.preventDefault());   // iOS: nicht die ganze Seite zoomen
     const drehen = () => { seiten.forEach(legen); seiten.forEach((s) => malen(s).catch(() => {})); };
