@@ -773,4 +773,4 @@ a.zeile { color: inherit; text-decoration: none; }
 .anz-anlagen small { flex: none; font-size: 13px; color: var(--text-2); }
 .anz-pdf { padding: 8px 8px calc(16px + var(--unten)); background: var(--wasser); touch-action: pan-x pan-y; }
 .anz-seite { margin: 0 auto 8px; background: #fff; }
-.anz-seite canvas { display: block; width: 100%; height: 100%; }
+.anz-seite canvas { display: block; width: 100%; height: 100%; pointer-events: none; }

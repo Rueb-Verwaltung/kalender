@@ -146,25 +146,23 @@ const ANZEIGE = (() => {
     const sicht = new IntersectionObserver((l) => l.forEach((e) => { const s = e.target._s; s.nah = e.isIntersecting; if (s.nah) malen(s).catch((x) => console.warn("PDF-Seite", x)); else weg(s); }), { root: ort, rootMargin: "100% 50%" });
     seiten.forEach((s) => sicht.observe(s.el));
     const knoepfe = f.el.querySelector(".anz-zoom"); knoepfe.hidden = false;
-    const zoomen = (z, x = ort.clientWidth / 2, y = ort.clientHeight / 2) => {
+    let uhr = 0;
+    // x, y: Stelle auf dem Bildschirm, die stehen bleibt. Scharf gezeichnet wird, sobald die Finger ruhen
+    const zoomen = (z, x, y) => {
       z = Math.max(1, Math.min(5, z)); if (z === zoom) return;
-      const fx = (ort.scrollLeft + x) / zoom, fy = (ort.scrollTop + y) / zoom; zoom = z;
-      seiten.forEach(legen); ort.scrollLeft = fx * z - x; ort.scrollTop = fy * z - y;
-      seiten.forEach((s) => malen(s).catch(() => {})); knopf();
+      const r = ort.getBoundingClientRect(); x ??= r.left + ort.clientWidth / 2; y ??= r.top + ort.clientHeight / 2;
+      RB_MEDIEN.stelleHalten(ort, seiten.map((s) => s.el), x, y, () => { zoom = z; seiten.forEach(legen); });
+      ort.style.touchAction = zoom > 1 ? "none" : "";   // vergrößert verschiebt RB_MEDIEN.schieben, sonst scrollt der Browser
+      clearTimeout(uhr); uhr = setTimeout(() => seiten.forEach((s) => malen(s).catch(() => {})), 120); knopf();
     };
     const knopf = () => { knoepfe.querySelector('[data-z="-1"]').disabled = zoom <= 1; knoepfe.querySelector('[data-z="1"]').disabled = zoom >= 5; };
     knopf(); knoepfe.querySelectorAll("[data-z]").forEach((k) => k.addEventListener("click", () => zoomen(+k.dataset.z > 0 ? zoom * 1.5 : zoom / 1.5 < 1.1 ? 1 : zoom / 1.5)));
-    // Zwei Finger
-    let g = null; const abstand = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    ort.addEventListener("touchstart", (e) => { g = e.touches.length === 2 ? { a: abstand(e.touches), z: zoom } : null; }, { passive: true });
-    ort.addEventListener("touchmove", (e) => {
-      if (!g || e.touches.length < 2) return; e.preventDefault(); const r = ort.getBoundingClientRect();
-      zoomen(g.z * abstand(e.touches) / g.a, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
-    }, { passive: false });
+    // Zwei Finger zoomen, vergrößert verschiebt ein Finger frei (C258, medien.js)
+    RB_MEDIEN.schieben(ort, { nah: () => zoom > 1, stufe: () => zoom, zoom: zoomen });
     f.el.addEventListener("gesturestart", (e) => e.preventDefault());   // iOS: nicht die ganze Seite zoomen
     const drehen = () => { seiten.forEach(legen); seiten.forEach((s) => malen(s).catch(() => {})); };
     addEventListener("resize", drehen);
-    f.zu.push(() => { sicht.disconnect(); removeEventListener("resize", drehen); seiten.forEach(weg); });
+    f.zu.push(() => { clearTimeout(uhr); sicht.disconnect(); removeEventListener("resize", drehen); seiten.forEach(weg); });
   }
   return { oeffnen, artVon };
 })();
